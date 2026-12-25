@@ -2,9 +2,10 @@
   'use strict';
   const { matcher } = globalThis.HL;
   const ranges = [];
+  const compiled = matcher.compile([{ text: '台灣', rank: 1, order: 0 }]);
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    for (const hit of matcher.findAll(node.data, '台灣')) {
+    for (const hit of compiled.match(node.data)) {
       const range = new Range();
       range.setStart(node, hit.start);
       range.setEnd(node, hit.end);
