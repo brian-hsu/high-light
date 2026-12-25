@@ -14,9 +14,13 @@ test('權限只有 SPEC 6.4 所列項目', () => {
     'web_accessible_resources', 'externally_connectable', 'content_security_policy']) {
     assert.strictEqual(manifest[key], undefined, key);
   }
-  assert.strictEqual(manifest.content_scripts.length, 1);
-  assert.deepStrictEqual(manifest.content_scripts[0].matches, ['http://*/*', 'https://*/*']);
-  assert.strictEqual(manifest.content_scripts[0].all_frames, true);
+  assert.strictEqual(manifest.content_scripts.length, 2);
+  for (const script of manifest.content_scripts) {
+    assert.deepStrictEqual(script.matches, ['http://*/*', 'https://*/*']);
+    assert.strictEqual(script.all_frames, true);
+  }
+  // 在網頁自己的執行環境裡跑的只有 guard.js
+  assert.deepStrictEqual(manifest.content_scripts.filter((s) => s.world === 'MAIN').map((s) => s.js), [['lib/guard.js']]);
 });
 
 test('程式碼沒有任何對外連線的寫法', () => {

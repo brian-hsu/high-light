@@ -69,7 +69,14 @@
     const SETTLE_MS = 50; // 合併短時間內的變動
     const OBSERVE = { subtree: true, childList: true, characterData: true, attributeFilter: ['contenteditable'] };
     const highlighter = highlighterModule.createHighlighter();
-    const enlarger = enlargerModule.createEnlarger({ tracked });
+    // 網頁即將修改被截短的節點：立即還原，之後重新掃描
+    const accessed = (unit, restore) => {
+      dropHits(unit);
+      mutate(restore);
+      restored.add(unit);
+      scheduleFlush();
+    };
+    const enlarger = enlargerModule.createEnlarger({ tracked, accessed });
     const restored = new Set(); // 因網頁變動而還原、需要重掃的單位
     const waiting = new Set(); // 頁面還沒穩定，之後才能放大的單位
     let enlarging = false; // 目前的規則有沒有要放大的
@@ -96,7 +103,10 @@
 
     function onMutations(list) {
       if (!list.length) return;
-      for (const record of list) records.push(record);
+      for (const record of list) {
+        records.push(record);
+        if (record.type === 'characterData') enlarger.written(record.target);
+      }
       if (enlarger.size) {
         // 在畫面更新前先還原，再排入重新掃描
         const changed = enlarger.react(list, (affected, size) => {

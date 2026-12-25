@@ -15,6 +15,20 @@
         "https://*/*"
       ],
       "js": [
+        "lib/guard.js"
+      ],
+      "world": "MAIN",
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
         "lib/zh-table.js",
         "lib/matcher.js",
         "lib/colors.js",

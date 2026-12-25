@@ -1,6 +1,7 @@
 // 放大字體（SPEC 6.1.1）：把命中的文字放進自訂元素，並能完整還原。
 //
 // 網頁原本的文字節點留在原位，只截短內容；命中和後續文字放在新增的節點。
+// 網頁的程式要讀寫原本的節點時，guard.js 會通知這裡先還原。
 // 所有修改都由呼叫端保證不會被自己的 MutationObserver 當成網頁的變動。
 (function (root) {
   'use strict';
@@ -8,6 +9,8 @@
   const { FONT_SCALES } = root.HL.styles;
   const BIG = 'hlx-big'; // 放大的命中
   const RUN = 'hlx-run'; // flex／grid 容器裡整段文字的外框，避免拆成多個項目
+  // 網頁連續只讀不寫這麼多次，就不再放大那個節點，避免「讀、還原、放大、又讀」停不下來
+  const MAX_READS = 3;
 
   // 兩個不存在的 id 讓權重高於網頁的選擇器
   const BOOST = ':not(#hlx-a):not(#hlx-b)';
@@ -52,13 +55,15 @@
   /**
    * tracked：回傳需要維持位置的 Range（例如跳轉的目前位置）。
    * 選取範圍一律維持。
+   * accessed(unit, restore)：網頁即將讀寫被截短的節點，必須在返回前呼叫 restore。
    */
-  function createEnlarger({ tracked = () => [] } = {}) {
+  function createEnlarger({ tracked = () => [], accessed = (unit, restore) => restore() } = {}) {
     const sheet = new CSSStyleSheet();
     for (const rule of RULES) sheet.insertRule(rule, sheet.cssRules.length);
     const scopes = new Set();
     const index = new Map(); // 原本的文字節點、新增的節點 -> record
     const byUnit = new Map(); // 單位 -> Set(record)
+    const reads = new WeakMap(); // 原本的節點 -> 網頁讀過幾次（寫入後歸零）
 
     // 讀選取範圍可能強制重新排版，一批修改只在開始前讀一次
     const selections = new Map(); // 樹的根 -> { selection, nodes }
@@ -194,6 +199,43 @@
       }
     }
 
+    // ---- 和網頁環境的 guard.js 溝通 ----
+
+    function onAccess(event) {
+      const node = event.target;
+      const record = index.get(node);
+      if (!record) return;
+      if (event.type === 'hlx-write') reads.delete(node);
+      else reads.set(node, (reads.get(node) || 0) + 1);
+      accessed(record.unit, () => batch(() => {
+        if (index.get(node) !== record) return;
+        restoreRecord(record);
+        // 網頁可能已經先取得子節點清單，移掉的節點不能留著文字
+        for (const text of record.texts) {
+          if (!text.parentNode || !text.isConnected) text.data = '';
+        }
+        for (const added of record.added) {
+          if (isOurs(added) && !added.isConnected) added.textContent = '';
+        }
+      }));
+    }
+
+    function hold(record) {
+      for (const { node } of record.originals) {
+        node.addEventListener('hlx-read', onAccess);
+        node.addEventListener('hlx-write', onAccess);
+        node.dispatchEvent(new Event('hlx-hold', { bubbles: true, composed: true }));
+      }
+    }
+
+    function unhold(record) {
+      for (const { node } of record.originals) {
+        node.removeEventListener('hlx-read', onAccess);
+        node.removeEventListener('hlx-write', onAccess);
+        node.dispatchEvent(new Event('hlx-unhold'));
+      }
+    }
+
     // ---- 包裝 ----
 
     /** 把 text（在段落中從 base 開始）切成文字節點和放大元素 */
@@ -259,6 +301,7 @@
       let records = byUnit.get(unit);
       if (!records) byUnit.set(unit, records = new Set());
       records.add(record);
+      hold(record);
     }
 
     /**
@@ -290,7 +333,8 @@
       const parts = [];
       let next = 0;
       const unchanged = (p) => p.node.parentNode && !index.has(p.node)
-        && p.node.data === segment.text.slice(p.start, p.start + p.node.length);
+        && p.node.data === segment.text.slice(p.start, p.start + p.node.length)
+        && !(reads.get(p.node) >= MAX_READS);
       return {
         segment: { text: segment.text, parts },
         run(budgetMs) {
@@ -323,6 +367,7 @@
       const records = byUnit.get(record.unit);
       records?.delete(record);
       if (records && !records.size) byUnit.delete(record.unit);
+      unhold(record);
       preserve([...originals, ...record.texts.filter((n) => n.parentNode)], () => {
         if (record.touched) {
           // 網頁改過新增節點的內容：只拆掉外框，保留現在的文字
@@ -427,6 +472,8 @@
       restoreAll,
       react,
       unwrapStrays,
+      /** 網頁寫入了某個文字節點 */
+      written: (node) => reads.delete(node),
       get size() { return index.size; },
     };
   }

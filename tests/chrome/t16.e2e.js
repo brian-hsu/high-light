@@ -145,6 +145,133 @@ test('連續快速更新同一段文字，內容正確沒有殘留或重複', as
   assert.deepStrictEqual(browser.errors, []);
 });
 
+/** 網頁持有原本的文字節點，直接在上面讀寫（A17、6.1.1） */
+const HELD = `${head}<div id="root"><p id="p">前面台灣後面</p><p id="u">台灣開頭</p>
+  <div id="flex" style="display:flex;gap:8px">搜尋台灣資料</div><p id="m">前台灣後</p></div><div id="host"></div>
+  <script>
+    host.attachShadow({ mode: 'open' }).innerHTML = '<p>影子台灣內</p>';
+    window.t = p.firstChild; window.start = u.firstChild; window.f = flex.firstChild;
+    window.shade = host.shadowRoot.firstChild.firstChild;
+    // 像比對新舊內容的函式庫：按位置比較子節點，不同才寫入
+    window.put = (i, value) => { const node = m.childNodes[i]; if (!node) m.append(value); else if (node.nodeValue !== value) node.nodeValue = value; };
+  </script>`;
+
+const NODE_CASES = [
+  ['appendData', 't.appendData("接上")'],
+  ['data +=', 't.data += "接上"'],
+  ['nodeValue +=', 't.nodeValue += "接上"'],
+  ['insertData 接在最後', 't.insertData(t.length, "接上")'],
+  ['insertData 插在中間', 't.insertData(3, "插")'],
+  ['replaceData', 't.replaceData(0, 2, "改")'],
+  ['deleteData', 't.deleteData(0, 1)'],
+  ['splitText', 'return t.splitText(5).data'],
+  ['讀取', 'return [t.data, t.nodeValue, t.textContent, t.length, t.substringData(2, 3), t.cloneNode().data, t.wholeText]'],
+  ['逐一走訪文字節點不重複', `const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let all = '';
+    while (walker.nextNode()) all += walker.currentNode.nodeValue;
+    return [all.replace(/\\s+/g, ''), [...p.childNodes].map((n) => n.textContent).join('')]`],
+  ['用 Range 選到節點結尾', 'const r = document.createRange(); r.setStart(t, 3); r.setEnd(t, t.length); return r.toString()'],
+  ['設定選取範圍到節點結尾', 'getSelection().setBaseAndExtent(t, 0, t, t.data.length); return getSelection().toString()'],
+  ['開頭就是關鍵字時接字', 'start.data += "接上"; start.appendData("台灣")'],
+  ['flex 容器裡接字', 'f.appendData("台灣"); f.data += "！"'],
+  ['Shadow DOM 裡接字', 'shade.data += "接上台灣"'],
+  ['分多次接字', 'for (let i = 0; i < 4; i++) { t.data += i; t.appendData("台灣"); await new Promise((r) => setTimeout(r, 350)); }'],
+  ['段落 normalize', 'p.normalize(); return p.childNodes.length'],
+  ['整頁 normalize（關鍵字在開頭）', 'root.normalize(); return [u.textContent, u.childNodes.length]'],
+  ['前面加字後 normalize', 'p.prepend("先"); p.normalize(); return [p.childNodes.length, p.firstChild.data]'],
+  ['移除後再拿回來用', `p.removeChild(t); await new Promise((r) => setTimeout(r, 600));
+    const before = [t.data, t.length]; t.data = "換成台灣"; p.append(t); return [...before, t.data, t.length]`],
+  ['移除後立刻接字再放回', 'p.removeChild(t); t.appendData("接上台灣"); p.append(t); return t.data'],
+  ['比對後沒有寫入、只移除多出的節點', 'put(0, "前台灣後"); while (m.childNodes.length > 1) m.lastChild.remove()'],
+  ['比對後寫進後面的節點', `put(0, "前台灣後"); const b = document.createElement("b"); b.textContent = "粗";
+    if (m.childNodes[1]) m.childNodes[1].replaceWith(b); else m.append(b);
+    put(2, "尾台灣"); while (m.childNodes.length > 3) m.lastChild.remove()`],
+];
+
+test('網頁在原本的文字節點上讀寫，結果和沒有擴充時相同', async (t) => {
+  const { server, browser } = await setup(t, { '/h.html': HELD });
+  const TEXT = `root.textContent + '|' + host.shadowRoot.textContent`;
+  const MARKUP = `root.outerHTML + host.shadowRoot.innerHTML`;
+  const BIG_TEXT = `[...document.querySelectorAll('hlx-big'), ...host.shadowRoot.querySelectorAll('hlx-big')].map((e) => e.innerText)`;
+  const run = (page, script) => page.eval(`(async () => { const value = await (async () => { ${script} })();
+    return { value: value ?? null, text: ${TEXT} }; })()`);
+
+  await save(browser, settings([]));
+  const expected = [];
+  for (const [, script] of NODE_CASES) {
+    const page = await browser.newPage(server.url('h.html'));
+    await ready(page);
+    const result = await run(page, script);
+    await sleep(100);
+    expected.push({ ...result, html: await page.eval(MARKUP) });
+    await page.close();
+  }
+
+  await save(browser, settings(GROUPS));
+  for (const [i, [name, script]] of NODE_CASES.entries()) {
+    await t.test(name, async () => {
+      const page = await open(browser, server.url('h.html'));
+      assert.strictEqual((await page.eval(BIG_TEXT)).length, 5, '開始時都已放大');
+      const { value, text } = await run(page, script);
+      assert.deepStrictEqual(value, expected[i].value, '讀到的值');
+      assert.strictEqual(text, expected[i].text, '寫入當下');
+      await rescanned(page);
+      const visible = text.split('台灣').length - 1;
+      assert.strictEqual(await page.eval(TEXT), expected[i].text, '重新掃描後');
+      assert.deepStrictEqual(await page.eval(BIG_TEXT), Array(visible).fill('台灣'), '新內容重新放大');
+      assert.strictEqual((await page.eval(ALL_TEXT)).length, visible, '命中數');
+      assert.strictEqual((await page.eval(BIG)).nested, 0, '不重複包裝');
+      await save(browser, settings([]));
+      await page.waitFor('CSS.highlights.size === 0');
+      assert.strictEqual(await page.eval(MARKUP), expected[i].html, '停用後');
+      await save(browser, settings(GROUPS));
+      await page.close();
+    });
+  }
+  assert.deepStrictEqual(browser.errors, []);
+});
+
+/** 網頁在每次文字變動時讀取節點（操作錄影、比對類的腳本） */
+const WATCH = (property) => `${head}<p id="p">前面台灣後面</p><p>另一段台灣</p><script>
+  window.t = p.firstChild; window.seen = [];
+  new MutationObserver((list) => {
+    for (const r of list) if (r.type === 'characterData') seen.push(r.target.${property});
+  }).observe(document, { subtree: true, characterData: true });
+</script>`;
+
+test('網頁每次變動都讀取節點時不會停不下來，內容正確', async (t) => {
+  const { server, browser } = await setup(t, { '/data.html': WATCH('data'), '/text.html': WATCH('textContent') });
+  await save(browser, settings(GROUPS));
+  // [頁面, 穩定後的放大數]：讀 data 的節點還原幾次後就不再放大；只讀 textContent 不影響
+  for (const [name, big] of [['data', 0], ['text', 2]]) {
+    const page = await browser.newPage(server.url(`${name}.html`));
+    await ready(page);
+    await sleep(3000);
+    const seen = await page.eval('seen.length');
+    const flushes = await page.isolated('HL.app.stats.flushes');
+    await sleep(1000);
+    assert.strictEqual(await page.eval('seen.length'), seen, `${name}：停下來了`);
+    assert.strictEqual(await page.isolated('HL.app.stats.flushes'), flushes, `${name}：停下來了`);
+    assert.strictEqual(await page.eval('document.body.querySelectorAll("p")[0].textContent'), '前面台灣後面', name);
+    assert.strictEqual((await page.eval(BIG)).big, big, name);
+    assert.strictEqual((await page.eval(ALL_TEXT)).length, 2, `${name}：仍有標記`);
+    await page.close();
+  }
+  assert.deepStrictEqual(browser.errors, []);
+});
+
+test('iframe 裡原本的文字節點上接字', async (t) => {
+  const { server, browser } = await setup(t, { '/f.html': `${head}<iframe id="f" srcdoc="<meta charset=utf-8><p>框內台灣文字</p>"></iframe>` });
+  await save(browser, settings(GROUPS));
+  const page = await browser.newPage(server.url('f.html'));
+  await page.waitFor(`f.contentDocument.querySelectorAll('hlx-big').length === 1`);
+  const text = await page.eval(`(() => { const node = f.contentDocument.querySelector('p').firstChild;
+    f.contentWindow.held = node; node.data += '接上'; return f.contentDocument.body.textContent; })()`);
+  assert.strictEqual(text, '框內台灣文字接上');
+  await page.waitFor(`f.contentDocument.querySelectorAll('hlx-big').length === 1`);
+  assert.strictEqual(await page.eval('f.contentDocument.body.textContent'), '框內台灣文字接上');
+  assert.deepStrictEqual(browser.errors, []);
+});
+
 test('無限捲動和單頁式切換：新內容放大，舊紀錄清除，跳轉可以繼續', async (t) => {
   const items = Array.from({ length: 5 }, (_, i) => `<p style="margin:0;height:300px">第 ${i} 則台灣</p>`).join('');
   const { server, browser } = await setup(t, { '/i.html': `${head}<main id="m">${items}</main>
@@ -263,9 +390,9 @@ test('用滑鼠拖曳選取時不改動文字；右鍵加入放大群組', async
   await page.send('Page.bringToFront');
   await sleep(500);
 
-  /** 某個字左緣的頁面座標 */
-  const at = (char) => page.eval(`(() => {
-    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  /** 某個字左緣的頁面座標。在隔離環境量，網頁環境讀取節點會讓擴充還原 */
+  const at = (char) => page.isolated(`(() => {
+    const walker = document.createTreeWalker(document.getElementById('p'), NodeFilter.SHOW_TEXT);
     for (let node; (node = walker.nextNode());) {
       const i = node.data.indexOf('${char}');
       if (i === -1) continue;
@@ -293,7 +420,7 @@ test('用滑鼠拖曳選取時不改動文字；右鍵加入放大群組', async
   assert.strictEqual((await page.eval(BIG)).big, 1);
 
   // 選取跨過放大文字，用原生右鍵選單加入放大群組
-  await page.eval(`(() => { const s = getSelection(); const big = document.querySelector('hlx-big');
+  await page.isolated(`(() => { const s = getSelection(); const big = document.querySelector('hlx-big');
     s.setBaseAndExtent(big.previousSibling, big.previousSibling.length - 2, big, 1); })()`);
   assert.strictEqual(await page.eval('getSelection().toString()'), '選我台灣');
   const point = await at('台');
