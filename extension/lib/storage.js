@@ -5,6 +5,7 @@
 
   const matcher = typeof require === 'function' ? require('./matcher.js') : root.HL.matcher;
   const colors = typeof require === 'function' ? require('./colors.js') : root.HL.colors;
+  const styles = typeof require === 'function' ? require('./styles.js') : root.HL.styles;
 
   const SCHEMA_VERSION = 1;
   const KEYS = ['schemaVersion', 'enabled', 'disabledSites', 'groups'];
@@ -85,6 +86,7 @@
       name: fields.name?.trim() || `群組 ${data.groups.length + 1}`,
       enabled: true,
       color: colors.PALETTE[data.groups.length % colors.PALETTE.length],
+      style: { ...styles.DEFAULT_STYLE },
       options: { ...matcher.DEFAULT_OPTIONS, ...fields.options },
       siteMode: 'all',
       sites: [],
@@ -106,6 +108,13 @@
     if ('color' in patch) {
       if (!colors.isColor(patch.color)) throw new Error('顏色格式不正確');
       group.color = patch.color.toLowerCase();
+    }
+    if ('style' in patch) {
+      // 只改傳入的欄位
+      const style = styles.normalize({ ...group.style, ...patch.style });
+      const reason = styles.validate(style);
+      if (reason) throw new Error(`群組「${group.name}」的${reason}`);
+      group.style = style;
     }
     if ('options' in patch) {
       const options = { ...group.options, ...patch.options };
@@ -216,6 +225,11 @@
     check(SITE_MODES.includes(group.siteMode), `${where}的 siteMode 應該是 all、include 或 exclude`);
     check(Array.isArray(group.keywords), `${where}缺少關鍵字清單`);
 
+    // 舊的匯出檔沒有 style；有的話必須完整且正確
+    const hasStyle = 'style' in group;
+    const styleError = hasStyle && styles.validate(group.style);
+    check(!styleError, `${where}的${styleError}`);
+
     const options = Object.fromEntries(OPTION_KEYS.map((k) => [k, group.options[k]]));
     const ids = new Set();
     const texts = new Set();
@@ -240,6 +254,7 @@
       name: group.name,
       enabled: group.enabled,
       color: group.color,
+      style: styles.normalize(group.style),
       options,
       siteMode: group.siteMode,
       sites: readDomains(group.sites, `${where}的網站清單`),
@@ -298,7 +313,10 @@
    */
   function createStore(area) {
     async function load() {
-      return { ...defaults(), ...(await area.get(KEYS)) };
+      const data = { ...defaults(), ...(await area.get(KEYS)) };
+      // 既有群組沒有 style 時使用預設樣式，外觀和原本相同
+      data.groups = data.groups.map((group) => ({ ...group, style: styles.normalize(group.style) }));
+      return data;
     }
     function update(mutate) {
       return navigator.locks.request('hl-settings', async () => {

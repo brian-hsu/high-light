@@ -29,6 +29,8 @@ function sample() {
   const wild = S.addGroup(data, { name: '章節', options: { wildcard: true, caseSensitive: true } });
   S.addKeywords(data, wild.id, ['第?章']);
   S.updateGroup(data, wild.id, { siteMode: 'include', sites: ['example.com'], enabled: false, color: '#8ce99a' });
+  S.updateGroup(data, jobs.id, { style: { background: false, textColor: 'keep', bold: true, line: 'wavy', lineColor: '#D9480F', fontScale: 1.4 } });
+  S.updateGroup(data, wild.id, { style: { textColor: '#1971c2', line: 'strike', fontScale: 2 } });
   data.disabledSites.push('bank.example.org');
   data.enabled = false;
   return data;
@@ -38,7 +40,7 @@ test('預設值與資料結構', async () => {
   assert.deepStrictEqual(await S.createStore(fakeArea()).load(),
     { schemaVersion: 1, enabled: true, disabledSites: [], groups: [] });
   const group = S.addGroup(S.defaults());
-  assert.deepStrictEqual(Object.keys(group), ['id', 'name', 'enabled', 'color', 'options', 'siteMode', 'sites', 'keywords']);
+  assert.deepStrictEqual(Object.keys(group), ['id', 'name', 'enabled', 'color', 'style', 'options', 'siteMode', 'sites', 'keywords']);
   assert.deepStrictEqual(group.options,
     { caseSensitive: false, wholeWord: false, wildcard: false, foldWidth: true, foldChinese: true });
 });
@@ -172,4 +174,100 @@ test('修改操作失敗時不寫入', async () => {
   assert.deepStrictEqual(area.items, {});
   await store.update((data) => { S.addGroup(data); });
   assert.strictEqual(area.items.groups.length, 1, '失敗後仍可繼續寫入');
+});
+
+// ---- 標記樣式（F11） ----
+
+const { DEFAULT_STYLE, FONT_SCALES, LINES } = require('../extension/lib/styles.js');
+
+test('新群組帶入預設樣式；修改時只更新傳入的欄位', () => {
+  const data = S.defaults();
+  const group = S.addGroup(data);
+  assert.deepStrictEqual(group.style, { ...DEFAULT_STYLE });
+  assert.notStrictEqual(group.style, DEFAULT_STYLE);
+  S.updateGroup(data, group.id, { style: { bold: true } });
+  S.updateGroup(data, group.id, { style: { textColor: '#AABBCC', line: 'underline' } });
+  assert.deepStrictEqual(group.style, { ...DEFAULT_STYLE, bold: true, textColor: '#aabbcc', line: 'underline' });
+  for (const fontScale of FONT_SCALES) S.updateGroup(data, group.id, { style: { fontScale } });
+  for (const line of LINES) S.updateGroup(data, group.id, { style: { line } });
+});
+
+/** 每個樣式欄位的錯誤值 */
+const BAD_VALUES = {
+  background: ['yes', 1, null],
+  textColor: ['red', '#fff', null, true],
+  bold: ['true', 0, null],
+  line: ['dotted', '', null],
+  lineColor: ['keep', 'blue', null],
+  fontScale: [1.3, '1.4', 0, 3, null],
+};
+const LABELS = { background: '底色', textColor: '文字色', bold: '粗體', line: '線條', lineColor: '線條顏色', fontScale: '字體大小' };
+
+test('每個樣式欄位的錯誤值在修改和匯入時都會被拒絕，並指出群組和欄位', () => {
+  assert.deepStrictEqual(Object.keys(BAD_VALUES), Object.keys(DEFAULT_STYLE));
+  const data = sample();
+  const before = structuredClone(data);
+  const file = JSON.parse(S.exportData(data));
+  for (const [field, values] of Object.entries(BAD_VALUES)) {
+    const pattern = new RegExp(`群組「章節」的${LABELS[field]}（${field}）`);
+    for (const value of values) {
+      assert.throws(() => S.updateGroup(data, data.groups[1].id, { style: { [field]: value } }), pattern, `${field}=${value}`);
+      const copy = structuredClone(file);
+      copy.groups[1].style[field] = value;
+      const result = S.parseImport(JSON.stringify(copy));
+      assert.strictEqual(result.ok, false, `${field}=${value}`);
+      assert.match(result.error, pattern);
+    }
+    const missing = structuredClone(file);
+    delete missing.groups[1].style[field];
+    assert.match(S.parseImport(JSON.stringify(missing)).error, pattern, `缺少 ${field}`);
+  }
+  for (const bad of [null, 'bold', []]) {
+    const copy = structuredClone(file);
+    copy.groups[0].style = bad;
+    assert.match(S.parseImport(JSON.stringify(copy)).error, /群組「求職關鍵字」的標記樣式格式不正確/);
+  }
+  assert.deepStrictEqual(data, before, '被拒絕的修改不改動資料');
+});
+
+test('A21 沒有任何看得見的效果時不儲存並說明原因', async () => {
+  const store = S.createStore(fakeArea());
+  let id;
+  await store.update((data) => { id = S.addGroup(data, { name: '甲' }).id; });
+  const before = await store.load();
+  const nothing = { background: false, textColor: 'keep', bold: false, line: 'none', fontScale: 1 };
+  await assert.rejects(store.update((data) => S.updateGroup(data, id, { style: nothing })), /群組「甲」的沒有任何看得見的效果/);
+  assert.deepStrictEqual(await store.load(), before);
+  const file = JSON.parse(S.exportData(before));
+  Object.assign(file.groups[0].style, nothing);
+  assert.match(S.parseImport(JSON.stringify(file)).error, /看得見的效果/);
+  // 任何一種效果單獨存在都可以
+  for (const effect of [{ background: true }, { textColor: 'auto' }, { textColor: '#000000' }, { bold: true },
+    { line: 'underline' }, { fontScale: 1.2 }]) {
+    await store.update((data) => S.updateGroup(data, id, { style: { ...nothing, ...effect } }));
+  }
+});
+
+test('A20 沒有 style 的舊匯出檔可匯入，使用預設樣式', () => {
+  const file = JSON.parse(S.exportData(sample()));
+  for (const group of file.groups) delete group.style;
+  const parsed = S.parseImport(JSON.stringify(file));
+  assert.ok(parsed.ok, parsed.error);
+  for (const group of parsed.data.groups) assert.deepStrictEqual(group.style, { ...DEFAULT_STYLE });
+  assert.strictEqual(parsed.data.schemaVersion, 1);
+});
+
+test('既有資料沒有 style 時可讀取、修改、儲存，其他欄位不變', async () => {
+  const area = fakeArea();
+  const old = sample();
+  for (const group of old.groups) delete group.style;
+  Object.assign(area.items, structuredClone(old));
+  const store = S.createStore(area);
+  const loaded = await store.load();
+  assert.deepStrictEqual(loaded, { ...old, groups: old.groups.map((g) => ({ ...g, style: { ...DEFAULT_STYLE } })) });
+  assert.deepStrictEqual(area.items, old, '只讀取不寫入');
+  await store.update((data) => S.updateGroup(data, old.groups[0].id, { name: '改名' }));
+  const saved = await store.load();
+  old.groups[0].name = '改名';
+  assert.deepStrictEqual(saved, { ...old, groups: old.groups.map((g) => ({ ...g, style: { ...DEFAULT_STYLE } })) });
 });

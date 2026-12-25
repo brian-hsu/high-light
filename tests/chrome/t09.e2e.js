@@ -112,6 +112,8 @@ test('輸入法選字期間不套用；比對選項；存成群組', async (t) =
   assert.deepStrictEqual(group.options,
     { caseSensitive: false, wholeWord: true, wildcard: true, foldWidth: true, foldChinese: true });
   assert.strictEqual(group.siteMode, 'all');
+  assert.deepStrictEqual(group.style,
+    { background: true, textColor: 'auto', bold: false, line: 'none', lineColor: 'auto', fontScale: 1 });
   // 只留下不能成為關鍵字的部分
   await popup.waitFor('document.getElementById("temp").value === "*"');
   await popup.waitFor('document.querySelectorAll("#temp-list .keyword").length === 1');

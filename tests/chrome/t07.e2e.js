@@ -197,6 +197,8 @@ test('A12 匯出、清空、再匯入完全相同；A13 壞檔案顯示錯誤且
     { name: '乙', keywords: ['第?章'], options: { wildcard: true }, siteMode: 'exclude', sites: ['example.com'], enabled: false },
   ], { disabledSites: ['bank.example.org'] });
   data.groups[0].keywords[1].color = '#123456';
+  data.groups[0].style = { background: false, textColor: 'keep', bold: true, line: 'wavy', lineColor: '#d9480f', fontScale: 1.4 };
+  data.groups[1].style = { background: true, textColor: '#1971c2', bold: false, line: 'strike', lineColor: 'auto', fontScale: 2 };
   const { browser, open, dir } = await setup(t, data);
   const page = await open('#general');
   const original = await stored(page);

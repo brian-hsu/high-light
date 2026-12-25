@@ -5,6 +5,7 @@
   const storage = typeof require === 'function' ? require('./storage.js') : root.HL.storage;
   const matcher = typeof require === 'function' ? require('./matcher.js') : root.HL.matcher;
   const colors = typeof require === 'function' ? require('./colors.js') : root.HL.colors;
+  const styles = typeof require === 'function' ? require('./styles.js') : root.HL.styles;
 
   const emptyTemp = () => ({ text: '', options: { ...matcher.DEFAULT_OPTIONS } });
   const tempKey = (tabId) => `temp:${tabId}`;
@@ -28,7 +29,7 @@
     return base ? `${base}\n${escaped}` : escaped;
   }
 
-  /** 回傳 matcher.compile 的輸入；data 帶顏色和統計用的 key */
+  /** 回傳 matcher.compile 的輸入；data 帶標記色、標記樣式和統計用的 key */
   function buildSpecs(data, host, temp) {
     if (!data.enabled || storage.isSiteDisabled(data, host)) return [];
     const specs = parseTemp(temp?.text || '').map(({ text, color }, order) => ({
@@ -36,17 +37,18 @@
       options: temp.options,
       rank: 0,
       order,
-      data: { color, key: `temp:${text}` },
+      data: { color, style: styles.DEFAULT_STYLE, key: `temp:${text}` },
     }));
     data.groups.forEach((group, groupIndex) => {
       if (!storage.isGroupActive(group, host)) return;
+      const style = styles.normalize(group.style);
       group.keywords.forEach((keyword, order) => {
         specs.push({
           text: keyword.text,
           options: group.options,
           rank: groupIndex + 1,
           order,
-          data: { color: keyword.color || group.color, key: `${group.id}:${keyword.id}` },
+          data: { color: keyword.color || group.color, style, key: `${group.id}:${keyword.id}` },
         });
       });
     });

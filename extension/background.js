@@ -1,6 +1,6 @@
 // 背景程式：協助各 iframe 與擴充頁面。
 'use strict';
-importScripts('lib/zh-table.js', 'lib/matcher.js', 'lib/colors.js', 'lib/storage.js', 'lib/counts.js', 'lib/rules.js', 'menus.js');
+importScripts('lib/zh-table.js', 'lib/matcher.js', 'lib/colors.js', 'lib/styles.js', 'lib/storage.js', 'lib/counts.js', 'lib/rules.js', 'menus.js');
 
 const { counts, rules, menus } = globalThis.HL;
 const countsKey = (tabId) => `counts:${tabId}`;

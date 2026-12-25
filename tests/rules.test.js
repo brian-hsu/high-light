@@ -46,3 +46,17 @@ test('臨時關鍵字優先於群組，停用網站時也不標記', () => {
   assert.deepStrictEqual(buildSpecs(data, 'x.test', temp).map((s) => [s.text, s.rank]), [['zz', 0], ['a', 1], ['c', 3]]);
   assert.deepStrictEqual(buildSpecs({ ...data, disabledSites: ['x.test'] }, 'x.test', temp), []);
 });
+
+test('比對規則帶上標記色和樣式；臨時關鍵字用預設樣式', () => {
+  const { DEFAULT_STYLE } = require('../extension/lib/styles.js');
+  const custom = structuredClone(data);
+  custom.groups[0].style = { ...DEFAULT_STYLE, bold: true, fontScale: 1.6 };
+  delete custom.groups[2].style;
+  const specs = buildSpecs(custom, 'x.test', { text: 'zz', options: {} });
+  assert.deepStrictEqual(specs.map((s) => [s.text, s.data.style]), [
+    ['zz', DEFAULT_STYLE],
+    ['a', { ...DEFAULT_STYLE, bold: true, fontScale: 1.6 }],
+    ['c', DEFAULT_STYLE],
+  ]);
+  assert.ok(specs.every((s) => /^#[0-9a-f]{6}$/.test(s.data.color)));
+});

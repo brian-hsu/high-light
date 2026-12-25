@@ -18,6 +18,7 @@
         "lib/zh-table.js",
         "lib/matcher.js",
         "lib/colors.js",
+        "lib/styles.js",
         "lib/storage.js",
         "lib/rules.js",
         "lib/scanner.js",
