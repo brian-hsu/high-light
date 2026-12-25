@@ -14,7 +14,9 @@ function updateTab(tabId, mutate) {
     const key = countsKey(tabId);
     const record = (await chrome.storage.session.get(key))[key] || { docs: {} };
     await mutate(record.docs);
-    await chrome.storage.session.set({ [key]: record });
+    // 沒有任何文件時刪掉紀錄（關閉分頁後才到的訊息不會留下空紀錄）
+    if (Object.keys(record.docs).length) await chrome.storage.session.set({ [key]: record });
+    else await chrome.storage.session.remove(key);
     const text = counts.formatBadge(counts.aggregate(record.docs).total);
     // 圖示正在顯示右鍵加入的結果時先不覆蓋，結束後會自己恢復
     if (!menus.isFlashing(tabId)) await chrome.action.setBadgeText({ tabId, text }).catch(() => {}); // 分頁可能已關閉

@@ -15,7 +15,7 @@
 | [T09 Popup 與臨時關鍵字](T09-popup-temp-keywords.md) | 3 臨時標記與操作 | T07、T08 | F2、F3、F6、4 | A10 | 完成 |
 | [T10 跳轉](T10-navigation.md) | 3 臨時標記與操作 | T09 | F7 | — | 完成 |
 | [T11 右鍵加入](T11-context-menu.md) | 3 臨時標記與操作 | T09 | F8 | — | 完成 |
-| [T12 整體驗收](T12-acceptance.md) | 4 驗收 | T01–T11 | 6.5、7 | A1–A14 | 待辦 |
+| [T12 整體驗收](T12-acceptance.md) | 4 驗收 | T01–T11 | 6.5、7 | A1–A14 | 進行中 |
 
 ## 每張工單共通的完成條件
 
