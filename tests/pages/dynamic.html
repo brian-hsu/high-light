@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>動態內容測試頁</title>
+<style>#feed p { margin: 40px 0; }</style>
+<body>
+<h1>列表</h1>
+<div id="feed">
+  <p id="first">台灣的第一篇</p>
+  <p id="second">沒有關鍵字</p>
+</div>
+<div id="extra">零散文字 <span id="inline">這裡</span> 結尾</div>
+<div id="host"></div>
+<div id="edit" contenteditable="true">台灣</div>
+<div id="ticker">0</div>
+<div id="sentinel">載入更多</div>
+<script>
+  document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<p>影子</p>';
+  // 無限捲動：捲到底部就附加新內容
+  let page = 1;
+  window.loadMore = () => {
+    for (let i = 0; i < 10; i++) {
+      const p = document.createElement('p');
+      p.textContent = `台灣的第 ${page}-${i} 篇`;
+      document.getElementById('feed').appendChild(p);
+    }
+    page++;
+  };
+  new IntersectionObserver((entries) => { if (entries[0].isIntersecting) loadMore(); })
+    .observe(document.getElementById('sentinel'));
+  // 單頁式網站切換頁面：改網址並換掉整個內容
+  window.route = (title, html) => {
+    history.pushState({}, '', `/${title}`);
+    document.body.innerHTML = html;
+  };
+</script>
+</body>
