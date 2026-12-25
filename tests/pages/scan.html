@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>掃描測試頁</title>
+<style>.block { display: block; } .cell { display: inline-block; }</style>
+<body>
+<p id="inline"><b>台</b>灣和<span>台<em>灣</em></span></p>
+<div id="split">
+  <p>免台</p><p>灣費</p>
+  <table><tr><td>台</td><td>灣</td></tr></table>
+  <div>台<br>灣</div>
+  <span class="block">台</span><span class="block">灣</span>
+  <span class="cell">台</span><span class="cell">灣</span>
+  <div>台<img src="data:," alt="">灣</div>
+</div>
+<pre id="wrapped">machine
+    learning</pre>
+<p id="soft">machine
+learning</p>
+<ruby id="ruby">台<rt>ㄊㄞˊ</rt>灣<rt>ㄨㄢ</rt></ruby>
+<div id="excluded">
+  <input value="台灣">
+  <textarea>台灣</textarea>
+  <div contenteditable="true">台灣 <span>台灣</span></div>
+  <select><option>台灣</option></select>
+  <noscript>台灣</noscript>
+  <script type="text/plain">台灣</script>
+  <svg width="80" height="20"><text y="15">台灣</text></svg>
+</div>
+<div id="host"></div>
+<p id="copy">複製<mark style="background:none">這段</mark>台灣的文字</p>
+<div id="paste" contenteditable="true"></div>
+<script>
+  document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML =
+    '<p>影子裡的<b>台</b>灣</p><slot></slot>';
+</script>
+</body>
