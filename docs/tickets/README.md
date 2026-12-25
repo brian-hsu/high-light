@@ -15,13 +15,13 @@
 | [T09 Popup 與臨時關鍵字](T09-popup-temp-keywords.md) | 3 臨時標記與操作 | T07、T08 | F2、F3、F6、4 | A10 | 完成 |
 | [T10 跳轉](T10-navigation.md) | 3 臨時標記與操作 | T09 | F7 | — | 完成 |
 | [T11 右鍵加入](T11-context-menu.md) | 3 臨時標記與操作 | T09 | F8 | — | 完成 |
-| [T12 整體驗收](T12-acceptance.md) | 4 驗收 | T01–T11 | 6.5、7 | A1–A14 | 進行中 |
+| [T12 整體驗收](T12-acceptance.md) | 4 驗收 | T01–T11 | 6.5、7 | A1–A14 | 完成 |
 | [T13 標記樣式資料層](T13-style-storage.md) | 5 標記樣式 | T05、T06 | F11、5 | A20、A21 | 完成 |
 | [T14 套用標記樣式](T14-style-highlight.md) | 5 標記樣式 | T10、T13 | F11、6.1 | A15 | 完成 |
 | [T15 放大字體](T15-font-scale.md) | 5 標記樣式 | T14 | F11、6.1.1、6.2 | A16、A18、A19 | 完成 |
 | [T16 放大字體與動態網頁](T16-font-scale-dynamic.md) | 5 標記樣式 | T15 | F9、6.1.1、6.5 | A14、A17 | 完成 |
 | [T17 標記樣式設定介面](T17-style-options.md) | 5 標記樣式 | T07、T16 | F11、4 | A12、A20、A21 | 完成 |
-| [T18 標記樣式驗收](T18-style-acceptance.md) | 5 標記樣式 | T13–T17 | F11、6.4、6.5、7 | A1–A21 | 進行中 |
+| [T18 標記樣式驗收](T18-style-acceptance.md) | 5 標記樣式 | T13–T17 | F11、6.4、6.5、7 | A1–A21 | 完成 |
 
 ## 每張工單共通的完成條件
 
