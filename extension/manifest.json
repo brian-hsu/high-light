@@ -23,6 +23,7 @@
         "lib/rules.js",
         "lib/scanner.js",
         "lib/highlighter.js",
+        "lib/enlarger.js",
         "lib/engine.js",
         "lib/jump.js",
         "content.js"

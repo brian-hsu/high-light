@@ -9,6 +9,7 @@
       jumper.refresh();
       scheduleReport();
     },
+    tracked: () => (jumper.anchor ? [jumper.anchor] : []),
   });
   const jumper = jump.createJumper(engine, engine.highlighter);
   const store = storage.createStore(chrome.storage.local);

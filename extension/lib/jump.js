@@ -134,6 +134,8 @@
 
       state,
       get key() { return filter; },
+      /** 目前命中的位置；放大字體改動文字節點時要一起維持 */
+      get anchor() { return anchor; },
     };
   }
 

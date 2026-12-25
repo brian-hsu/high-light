@@ -1,7 +1,7 @@
 // 掃描引擎：分段掃描、監看 DOM 變動、維護每個單位的命中。
 (function (root) {
   'use strict';
-  const { matcher, scanner, highlighter: highlighterModule } = root.HL;
+  const { matcher, scanner, highlighter: highlighterModule, enlarger: enlargerModule } = root.HL;
 
   /** 被收合（寬或高為零且裁切內容）的上層元素藏起來 */
   function isClipped(element, cache) {
@@ -25,13 +25,18 @@
     return [...range.getClientRects()].some((r) => r.width > 0 && r.height > 0);
   }
 
-  /** onIdle：掃描告一段落或標記清除時呼叫 */
-  function createEngine({ onIdle = () => {} } = {}) {
+  /**
+   * onIdle：掃描告一段落或標記清除時呼叫。
+   * tracked：回傳放大字體時需要維持位置的 Range。
+   */
+  function createEngine({ onIdle = () => {}, tracked } = {}) {
     const SLICE_MS = 10;
     const FLUSH_INTERVAL_MS = 200; // 頁面持續變動時最多約每 200 毫秒更新一次
     const SETTLE_MS = 50; // 合併短時間內的變動
     const OBSERVE = { subtree: true, childList: true, characterData: true, attributeFilter: ['contenteditable'] };
     const highlighter = highlighterModule.createHighlighter();
+    const enlarger = enlargerModule.createEnlarger({ tracked });
+    const restored = new Set(); // 因網頁變動而還原、需要重掃的單位
     const units = new Map(); // 單位 -> 命中 [{ range, key }]
     const queue = new Set(); // 待掃描的單位
     let compiled = null;
@@ -42,10 +47,28 @@
     let records = []; // 尚未處理的 DOM 變動
     let flushTimer = 0;
     let lastFlush = 0;
-    const observer = new MutationObserver((list) => {
+    const observer = new MutationObserver(onMutations);
+
+    function onMutations(list) {
+      if (!list.length) return;
       for (const record of list) records.push(record);
+      if (enlarger.size) {
+        // 在畫面更新前先還原，再排入重新掃描
+        for (const unit of enlarger.react(list)) restored.add(unit);
+        observer.takeRecords(); // 還原是自己的修改
+      }
       scheduleFlush();
-    });
+    }
+
+    /** 擴充自己修改網頁都經過這裡，不觸發重新掃描 */
+    function mutate(change) {
+      onMutations(observer.takeRecords()); // 先處理網頁尚未通知的變動
+      try {
+        return change();
+      } finally {
+        observer.takeRecords();
+      }
+    }
 
     const channel = new MessageChannel();
     channel.port1.onmessage = runSlice;
@@ -70,6 +93,7 @@
     function forget(unit) {
       if (!units.has(unit)) return;
       dropHits(unit);
+      mutate(() => enlarger.restore(unit));
       units.delete(unit);
       if (jobUnit === unit) job = null;
     }
@@ -124,7 +148,10 @@
         for (const node of record.addedNodes || []) changed.add(node);
         if (record.removedNodes?.length) removed = true;
       }
-      for (const node of changed) forgetSubtree(node);
+      for (const node of changed) {
+        forgetSubtree(node);
+        mutate(() => enlarger.unwrapStrays(node));
+      }
       if (removed) {
         for (const unit of units.keys()) {
           if (!unit.isConnected) forget(unit);
@@ -134,20 +161,30 @@
         const unit = target?.isConnected && unitOf(target);
         if (unit) enqueue(unit);
       }
+      for (const unit of restored) {
+        if (unit.isConnected && units.has(unit)) enqueue(unit);
+      }
+      restored.clear();
     }
 
     function* scanUnit(unit) {
       if (unit.nodeType === Node.DOCUMENT_FRAGMENT_NODE) observer.observe(unit, OBSERVE);
+      dropHits(unit);
+      mutate(() => enlarger.restore(unit)); // 以網頁原本的節點掃描
       const { segments, children } = scanner.collect(unit);
       for (const child of children) {
         if (!units.has(child)) queue.add(child);
       }
-      dropHits(unit);
       const hits = [];
       units.set(unit, hits);
       stats.unitsScanned++;
-      for (const segment of segments) {
-        for (const { start, end, data } of compiled.match(segment.text)) {
+      for (let segment of segments) {
+        const found = compiled.match(segment.text);
+        // 同一段的命中全部算完才包裝，位置不會錯開；沒有放大的群組不經過這裡
+        const big = found.filter((hit) => hit.data.style.fontScale > 1)
+          .map(({ start, end, data }) => ({ start, end, scale: data.style.fontScale }));
+        if (big.length) segment = mutate(() => enlarger.wrap(unit, segment, big));
+        for (const { start, end, data } of found) {
           const range = scanner.toRange(segment, start, end);
           if (!range) continue;
           highlighter.add(data.color, data.style, range);
@@ -184,11 +221,13 @@
 
     /** 清除全部標記並停止掃描 */
     function clear() {
+      mutate(() => enlarger.restoreAll());
       observer.disconnect();
       stats.observing = false;
       clearTimeout(flushTimer);
       flushTimer = 0;
       records = [];
+      restored.clear();
       compiled = null;
       job = null;
       queue.clear();
