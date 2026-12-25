@@ -108,6 +108,7 @@ test('新增、編輯群組與關鍵字，無效內容顯示原因且不儲存�
 
   const before = await stored(page);
   await page.screenshot('t07-editor.png');
+  assert.strictEqual(await page.eval('getComputedStyle(document.body).fontSize'), '18px', '不受 Chrome 擴充頁面預設的 75% 影響');
   await page.close();
   const again = await open();
   assert.deepStrictEqual(await stored(again), before);

@@ -133,6 +133,7 @@ test('總開關、此網站停用、群組開關與命中數；停用時臨時�
   assert.deepStrictEqual(await rows(popup, '#groups'), [['台灣', 2, false], ['高雄', 0, true]]);
   assert.deepStrictEqual(await popup.eval('[...document.querySelectorAll("#groups .name")].map((e) => e.textContent)'), ['地名']);
   await popup.screenshot('t09-popup.png');
+  assert.strictEqual(await popup.eval('getComputedStyle(document.body).fontSize'), '18px', '不受 Chrome 擴充頁面預設的 75% 影響');
   assert.ok(await popup.eval(`[...document.querySelectorAll('.count, .total')]
     .every((el) => el.getBoundingClientRect().right <= document.body.getBoundingClientRect().right)`), '版面不超出寬度');
 
