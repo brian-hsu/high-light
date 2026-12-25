@@ -8,6 +8,9 @@
   const store = storage.createStore(chrome.storage.local);
   const isTop = window === window.top;
   let signature = '';
+  let temp = null; // 此分頁的臨時關鍵字
+  let tempReady = null;
+  let tempVersion = 0;
   let latest = 0;
 
   /** iframe 依最上層網頁的網域判斷 */
@@ -47,12 +50,23 @@
     reportTimer ||= setTimeout(report, Math.max(0, lastReport + REPORT_INTERVAL_MS - performance.now()));
   }
 
+  /** 向背景程式查詢；查詢期間若已收到推送，以推送為準 */
+  function loadTemp() {
+    const version = ++tempVersion;
+    tempReady = (async () => {
+      try {
+        const value = await chrome.runtime.sendMessage({ type: 'getTemp' });
+        if (version === tempVersion) temp = value;
+      } catch { /* 擴充重新載入後舊的 content script 會失效 */ }
+    })();
+  }
+
   async function refresh() {
     const ticket = ++latest;
     hostPromise ||= topHost();
-    const [data, host] = await Promise.all([store.load(), hostPromise]);
+    const [data, host] = await Promise.all([store.load(), hostPromise, tempReady]);
     if (ticket !== latest) return; // 有更新的設定正在載入
-    const specs = typeof host === 'string' ? rules.buildSpecs(data, host) : [];
+    const specs = typeof host === 'string' ? rules.buildSpecs(data, host, temp) : [];
     const next = JSON.stringify(specs);
     if (next !== signature) {
       signature = next;
@@ -68,6 +82,11 @@
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'getHost' && isTop) sendResponse(location.hostname);
+    if (message.type === 'temp') {
+      temp = message.temp;
+      tempVersion++;
+      refresh();
+    }
     if (message.type === 'recount') {
       const result = engine.count();
       reported = JSON.stringify(result);
@@ -81,8 +100,12 @@
     if (!event.persisted) return;
     reported = '';
     report();
+    // 在快取期間收不到通知，重新讀一次
+    loadTemp();
+    refresh();
   });
 
   globalThis.HL.app = engine;
+  loadTemp();
   refresh();
 })();

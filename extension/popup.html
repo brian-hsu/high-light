@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>關鍵字 Highlight</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<p id="unavailable" hidden>此頁面無法使用<br><span class="hint">剛安裝或更新擴充時，請重新整理網頁。</span></p>
+
+<div id="main" hidden>
+  <section class="row switches">
+    <label><input id="enabled" type="checkbox"> 啟用標記</label>
+    <label class="end"><input id="site-disabled" type="checkbox"> 此網站停用</label>
+  </section>
+  <p id="status" class="error" role="alert" hidden></p>
+
+  <section>
+    <textarea id="temp" rows="2" placeholder="臨時關鍵字（換行或逗號分隔）" aria-label="臨時關鍵字"></textarea>
+    <p id="temp-error" class="error" hidden></p>
+    <details>
+      <summary>比對選項</summary>
+      <div id="temp-options" class="checks">
+        <label><input type="checkbox" data-option="caseSensitive"> 區分大小寫</label>
+        <label><input type="checkbox" data-option="wholeWord"> 全字匹配</label>
+        <label><input type="checkbox" data-option="wildcard"> 萬用字元</label>
+        <label><input type="checkbox" data-option="foldWidth"> 全形半形視為相同</label>
+        <label><input type="checkbox" data-option="foldChinese"> 繁簡視為相同</label>
+      </div>
+    </details>
+    <button id="save-group" type="button">存成群組</button>
+    <ul id="temp-list"></ul>
+  </section>
+
+  <section id="groups-section">
+    <ul id="groups"></ul>
+    <p id="no-groups" class="hint" hidden>這個網站沒有適用的群組。</p>
+  </section>
+</div>
+
+<footer><button id="manage" type="button">管理群組</button></footer>
+
+<script src="lib/zh-table.js"></script>
+<script src="lib/matcher.js"></script>
+<script src="lib/colors.js"></script>
+<script src="lib/storage.js"></script>
+<script src="lib/rules.js"></script>
+<script src="lib/counts.js"></script>
+<script src="lib/ui.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

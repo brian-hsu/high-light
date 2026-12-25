@@ -29,3 +29,20 @@ test('群組順序決定優先序，關鍵字顏色優先於群組色', () => {
   assert.deepStrictEqual(specs.map((s) => [s.rank, s.data.color]), [[1, '#000000'], [3, custom.groups[2].color]]);
   assert.strictEqual(specs[0].data.key, `${custom.groups[0].id}:${custom.groups[0].keywords[0].id}`);
 });
+
+test('臨時關鍵字：換行與半形、全形逗號分隔，不以空格分隔，輪流配色', () => {
+  const { parseTemp, appendTemp } = require('../extension/lib/rules.js');
+  const { PALETTE } = require('../extension/lib/colors.js');
+  const words = parseTemp(' machine learning ,遠端，台灣\n\n遠端\r\nReact,');
+  assert.deepStrictEqual(words.map((w) => w.text), ['machine learning', '遠端', '台灣', 'React']);
+  assert.deepStrictEqual(words.map((w) => w.color), PALETTE.slice(0, 4));
+  assert.strictEqual(parseTemp(Array.from({ length: 11 }, (_, i) => `w${i}`).join(','))[10].color, PALETTE[0]);
+  assert.deepStrictEqual(parseTemp(appendTemp('a', '1,000，元')).map((w) => w.text), ['a', '1,000，元']);
+  assert.strictEqual(appendTemp('a, b', 'b'), null);
+});
+
+test('臨時關鍵字優先於群組，停用網站時也不標記', () => {
+  const temp = { text: 'zz', options: {} };
+  assert.deepStrictEqual(buildSpecs(data, 'x.test', temp).map((s) => [s.text, s.rank]), [['zz', 0], ['a', 1], ['c', 3]]);
+  assert.deepStrictEqual(buildSpecs({ ...data, disabledSites: ['x.test'] }, 'x.test', temp), []);
+});

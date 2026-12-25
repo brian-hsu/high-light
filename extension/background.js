@@ -1,8 +1,8 @@
 // 背景程式：協助各 iframe 與擴充頁面。
 'use strict';
-importScripts('lib/zh-table.js', 'lib/matcher.js', 'lib/colors.js', 'lib/storage.js', 'lib/counts.js');
+importScripts('lib/zh-table.js', 'lib/matcher.js', 'lib/colors.js', 'lib/storage.js', 'lib/counts.js', 'lib/rules.js');
 
-const { counts } = globalThis.HL;
+const { counts, rules } = globalThis.HL;
 const countsKey = (tabId) => `counts:${tabId}`;
 
 /**
@@ -38,7 +38,18 @@ function recount(tabId) {
 chrome.runtime.onInstalled.addListener(() => chrome.action.setBadgeBackgroundColor({ color: '#57606a' }));
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove(rules.tempKey(tabId));
   navigator.locks.request(countsKey(tabId), () => chrome.storage.session.remove(countsKey(tabId)));
+});
+
+/** content script 讀不到 storage.session，臨時關鍵字變更時由這裡推給分頁內所有框架 */
+chrome.storage.session.onChanged.addListener((changes) => {
+  for (const [key, change] of Object.entries(changes)) {
+    if (!key.startsWith('temp:')) continue;
+    const tabId = Number(key.slice(5));
+    const temp = change.newValue || rules.emptyTemp();
+    chrome.tabs.sendMessage(tabId, { type: 'temp', temp }).catch(() => {}); // 分頁可能無法執行或已關閉
+  }
 });
 
 /** 向分頁最上層的 content script 詢問網域；它可能比 iframe 晚載入，所以重試幾次 */
@@ -67,6 +78,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
   }
   if (message.type === 'bye' && tab) updateTab(tab.id, (docs) => { delete docs[documentId]; });
+  if (message.type === 'getTemp' && tab) {
+    chrome.storage.session.get(rules.tempKey(tab.id))
+      .then((items) => sendResponse(items[rules.tempKey(tab.id)] || rules.emptyTemp()));
+    return true;
+  }
   if (message.type === 'getCounts') {
     recount(message.tabId).then((docs) => sendResponse(counts.aggregate(docs)));
     return true;
