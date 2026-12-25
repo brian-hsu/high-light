@@ -17,8 +17,21 @@
 
 ## 驗收條件
 
-- [ ] A12、A13 的資料邏輯有自動測試並通過。
-- [ ] `www.example.com` 符合 `example.com`，`notexample.com` 不符合。
-- [ ] 合併匯入同名群組時，兩個群組都保留，識別碼不重複。
-- [ ] 不支援的 `schemaVersion` 會被拒絕並說明原因。
-- [ ] 連續快速儲存不會遺失變更。
+- [x] A12、A13 的資料邏輯有自動測試並通過。
+- [x] `www.example.com` 符合 `example.com`，`notexample.com` 不符合。
+- [x] 合併匯入同名群組時，兩個群組都保留，識別碼不重複。
+- [x] 不支援的 `schemaVersion` 會被拒絕並說明原因。
+- [x] 連續快速儲存不會遺失變更。
+
+## 驗證紀錄
+
+2026-12-25，Node 26.13.1。實作在 `extension/lib/storage.js`。
+
+- `node --test`：30 通過、0 失敗（`tests/storage.test.js` 11 項）。
+  - A12：匯出 → 清空 → 全部取代匯入後 `deepStrictEqual` 相同。
+  - A13：14 種壞檔案各回傳對應原因；驗證只回傳結果，不寫入。
+  - `www.example.com` 符合 `example.com`，`notexample.com` 不符合。
+  - 合併匯入同名群組：四個群組都保留，群組與關鍵字 id 不重複。
+  - `schemaVersion: 2` 被拒絕並說明目前只支援 1。
+  - 兩個 store 同時送出 40 次新增（模擬非同步儲存），40 個都在。寫入以 Web Locks 上鎖後讀最新資料再改。
+- `tests/chrome/*.e2e.js`：8 通過（本工單尚未把資料層接進擴充，T06 才接）。
