@@ -11,7 +11,7 @@
 | [T05 資料層](T05-storage.md) | 2 群組管理 | T01 | F1、F2、F10、5 | A12、A13 | 完成 |
 | [T06 群組套用與網站範圍](T06-apply-groups.md) | 2 群組管理 | T04、T05 | F1、F2、F9 | A8 | 完成 |
 | [T07 設定頁](T07-options-page.md) | 2 群組管理 | T06 | F1、F2、F10、4 | A12、A13 | 完成 |
-| [T08 命中數量](T08-hit-counts.md) | 3 臨時標記與操作 | T06 | F6 | — | 待辦 |
+| [T08 命中數量](T08-hit-counts.md) | 3 臨時標記與操作 | T06 | F6 | — | 完成 |
 | [T09 Popup 與臨時關鍵字](T09-popup-temp-keywords.md) | 3 臨時標記與操作 | T07、T08 | F2、F3、F6、4 | A10 | 待辦 |
 | [T10 跳轉](T10-navigation.md) | 3 臨時標記與操作 | T09 | F7 | — | 待辦 |
 | [T11 右鍵加入](T11-context-menu.md) | 3 臨時標記與操作 | T09 | F8 | — | 待辦 |

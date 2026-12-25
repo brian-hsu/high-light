@@ -110,6 +110,9 @@ test('基準頁面的首次掃描時間與最長單段時間', async (t) => {
     const stats = await page.isolated('HL.app.stats');
     const longTasks = await page.eval('longTasks');
     const hits = await page.eval(`${ALL_TEXT}.length`);
+    const countMs = await page.isolated('(() => { const t = performance.now(); HL.app.count(); return performance.now() - t; })()');
+    t.diagnostic(`${name}：計算可見命中 ${countMs.toFixed(1)} ms`);
+    assert.ok(countMs < 50);
     t.diagnostic(`${name}：${chars} 字、${list.length} 個關鍵字、${hits} 處命中；首次掃描 ${stats.scanMs.toFixed(1)} ms，`
       + `${stats.slices} 段，最長單段 ${stats.maxSliceMs.toFixed(1)} ms，longtask：[${longTasks.map((d) => d.toFixed(0))}]`);
     assert.ok(hits > 1000);

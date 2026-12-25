@@ -3,7 +3,8 @@
   'use strict';
   const { storage, rules, engine: engineModule } = globalThis.HL;
 
-  const engine = engineModule.createEngine();
+  const REPORT_INTERVAL_MS = 500;
+  const engine = engineModule.createEngine({ onIdle: () => scheduleReport() });
   const store = storage.createStore(chrome.storage.local);
   const isTop = window === window.top;
   let signature = '';
@@ -20,6 +21,31 @@
   }
 
   let hostPromise = null;
+  let reported = '';
+  let reportTimer = 0;
+  let lastReport = 0;
+
+  /** 傳訊息給背景程式；擴充重新載入後舊的 content script 會失效，忽略錯誤 */
+  function send(message) {
+    try {
+      chrome.runtime.sendMessage(message).catch(() => {});
+    } catch { /* Extension context invalidated */ }
+  }
+
+  function report() {
+    clearTimeout(reportTimer);
+    reportTimer = 0;
+    lastReport = performance.now();
+    const result = engine.count();
+    const next = JSON.stringify(result);
+    if (next === reported) return;
+    reported = next;
+    send({ type: 'counts', ...result });
+  }
+
+  function scheduleReport() {
+    reportTimer ||= setTimeout(report, Math.max(0, lastReport + REPORT_INTERVAL_MS - performance.now()));
+  }
 
   async function refresh() {
     const ticket = ++latest;
@@ -32,6 +58,7 @@
       signature = next;
       engine.setRules(specs);
     }
+    if (!specs.length) report();
     engine.loaded = true;
   }
 
@@ -41,6 +68,19 @@
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'getHost' && isTop) sendResponse(location.hostname);
+    if (message.type === 'recount') {
+      const result = engine.count();
+      reported = JSON.stringify(result);
+      sendResponse(result);
+    }
+  });
+
+  // 離開頁面（含 iframe 被移除）時清掉這份文件的數量；從上一頁快取回來時重新回報
+  addEventListener('pagehide', () => send({ type: 'bye' }));
+  addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    reported = '';
+    report();
   });
 
   globalThis.HL.app = engine;

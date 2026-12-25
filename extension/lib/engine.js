@@ -3,7 +3,30 @@
   'use strict';
   const { matcher, scanner, highlighter: highlighterModule } = root.HL;
 
-  function createEngine() {
+  /** 被收合（寬或高為零且裁切內容）的上層元素藏起來 */
+  function isClipped(element, cache) {
+    if (!element || element === document.body || element === document.documentElement) return false;
+    let clipped = cache.get(element);
+    if (clipped === undefined) {
+      const style = getComputedStyle(element);
+      clipped = (style.overflow !== 'visible' && style.display !== 'inline' && style.display !== 'contents'
+        && (element.clientWidth === 0 || element.clientHeight === 0))
+        || isClipped(element.parentElement || element.getRootNode().host, cache);
+      cache.set(element, clipped);
+    }
+    return clipped;
+  }
+
+  /** 目前看得到的命中才算（收合區塊、隱藏元素不算；捲到畫面外的算） */
+  function isVisible(range, cache) {
+    const element = range.startContainer.parentElement || range.startContainer.getRootNode().host;
+    if (!element?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    if (isClipped(element, cache)) return false;
+    return [...range.getClientRects()].some((r) => r.width > 0 && r.height > 0);
+  }
+
+  /** onIdle：掃描告一段落或標記清除時呼叫 */
+  function createEngine({ onIdle = () => {} } = {}) {
     const SLICE_MS = 10;
     const FLUSH_INTERVAL_MS = 200; // 頁面持續變動時最多約每 200 毫秒更新一次
     const SETTLE_MS = 50; // 合併短時間內的變動
@@ -153,7 +176,10 @@
       stats.slices++;
       stats.maxSliceMs = Math.max(stats.maxSliceMs, elapsed);
       if (job || queue.size) schedule();
-      else stats.scanMs = performance.now() - stats.scanStarted;
+      else {
+      stats.scanMs = performance.now() - stats.scanStarted;
+      onIdle();
+    }
     }
 
     /** 清除全部標記並停止掃描 */
@@ -182,7 +208,26 @@
       enqueue(document.documentElement);
     }
 
-    return { setRules, clear, stats, units };
+    /** 目前可見的命中，順序不固定 */
+    function visibleHits() {
+      const cache = new Map();
+      const result = [];
+      for (const hits of units.values()) {
+        for (const hit of hits) {
+          if (isVisible(hit.range, cache)) result.push(hit);
+        }
+      }
+      return result;
+    }
+
+    function count() {
+      const counts = {};
+      const hits = visibleHits();
+      for (const { key } of hits) counts[key] = (counts[key] || 0) + 1;
+      return { total: hits.length, counts };
+    }
+
+    return { setRules, clear, count, visibleHits, stats, units };
   }
 
   root.HL.engine = { createEngine };
