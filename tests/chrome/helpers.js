@@ -16,6 +16,28 @@ function rules(keywords) {
   return `HL.app.setRules(${JSON.stringify(specs)})`;
 }
 
+const S = require('../../extension/lib/storage.js');
+
+/** 用 [{ name, keywords, ...群組欄位 }] 建立一份設定資料 */
+function settings(groups, extra = {}) {
+  const data = { ...S.defaults(), ...extra };
+  for (const { keywords = [], options, ...fields } of groups) {
+    const group = S.addGroup(data, { options });
+    Object.assign(group, fields);
+    S.addKeywords(data, group.id, keywords);
+  }
+  return data;
+}
+
+/** 寫入擴充的儲存空間（透過背景程式，所以已開啟的分頁會收到變更通知） */
+async function save(browser, data) {
+  const worker = await browser.worker();
+  await worker.eval(`chrome.storage.local.set(${JSON.stringify(data)})`);
+}
+
+/** content script 已載入並讀完設定 */
+const ready = (session) => session.waitFor('HL.app.loaded', { contextEval: (e) => session.isolated(e) });
+
 const idle = (session) => session.waitFor('HL.app.stats.scanMs > 0', { contextEval: (e) => session.isolated(e) });
 
-module.exports = { HIGHLIGHTS, ALL_TEXT, rules, idle };
+module.exports = { HIGHLIGHTS, ALL_TEXT, rules, idle, settings, save, ready };

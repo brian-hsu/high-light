@@ -4,15 +4,34 @@
   "description": "在網頁上自動標出指定的關鍵字",
   "version": "1.0.0",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "contextMenus"],
+  "permissions": [
+    "storage",
+    "contextMenus"
+  ],
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["lib/zh-table.js", "lib/matcher.js", "lib/colors.js", "lib/scanner.js", "lib/highlighter.js", "content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "lib/zh-table.js",
+        "lib/matcher.js",
+        "lib/colors.js",
+        "lib/storage.js",
+        "lib/rules.js",
+        "lib/scanner.js",
+        "lib/highlighter.js",
+        "lib/engine.js",
+        "content.js"
+      ],
       "all_frames": true,
       "match_about_blank": true,
       "match_origin_as_fallback": true,
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
 }

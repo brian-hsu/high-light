@@ -2,14 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { launch, startServer, sleep } = require('./harness.js');
-const { ALL_TEXT, rules, idle } = require('./helpers.js');
+const { ALL_TEXT, rules, idle, ready } = require('./helpers.js');
 
 async function setup(t) {
   const server = await startServer();
   const browser = await launch();
   t.after(async () => { await browser.close(); server.close(); });
   const page = await browser.newPage(server.url('dynamic.html'));
-  await idle(page);
+  await ready(page);
   await page.isolated(rules(['台灣']));
   await idle(page);
   const count = () => page.eval(`${ALL_TEXT}.length`);
@@ -98,17 +98,19 @@ test('只改一個段落時不重掃整頁，紀錄不累積', async (t) => {
 test('每 50 毫秒變動一次時，更新頻率不超過約每 200 毫秒一次', async (t) => {
   const { browser, page } = await setup(t);
   await sleep(500);
-  const flushes = () => page.isolated('({ n: HL.app.stats.flushes, t: performance.now() })');
+  const stats = () => page.isolated('({ n: HL.app.stats.flushes, log: HL.app.stats.flushLog })');
   await page.eval(`window.timer = setInterval(() => { const el = document.getElementById('ticker');
     el.textContent = '台灣 ' + Date.now(); }, 50)`);
   await sleep(300);
-  const a = await flushes();
+  const a = await stats();
   await sleep(2000);
-  const b = await flushes();
+  const b = await stats();
   await page.eval('clearInterval(timer)');
-  const interval = (b.t - a.t) / (b.n - a.n);
-  t.diagnostic(`${(b.t - a.t).toFixed(0)} ms 內更新 ${b.n - a.n} 次，平均間隔 ${interval.toFixed(0)} ms`);
-  assert.ok(interval >= 195, `平均間隔 ${interval}`);
-  assert.ok(b.n - a.n >= 5, '持續變動時仍要定期更新');
+  const count = b.n - a.n;
+  const times = b.log.slice(-count);
+  const gaps = times.slice(1).map((time, i) => time - times[i]);
+  t.diagnostic(`約 2 秒內更新 ${count} 次，相鄰間隔最短 ${Math.min(...gaps).toFixed(1)} ms、最長 ${Math.max(...gaps).toFixed(1)} ms`);
+  assert.ok(Math.min(...gaps) >= 199, `間隔 ${gaps}`);
+  assert.ok(count >= 5, '持續變動時仍要定期更新');
   assert.deepStrictEqual(browser.errors, []);
 });

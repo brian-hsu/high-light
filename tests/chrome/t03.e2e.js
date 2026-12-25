@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { launch, startServer, sleep } = require('./harness.js');
-const { ALL_TEXT, rules, idle } = require('./helpers.js');
+const { ALL_TEXT, rules, idle, ready } = require('./helpers.js');
 const benchmark = require('../fixtures/benchmark.js');
 
 /** 每個命中所在的最近 id 元素與文字 */
@@ -23,7 +23,7 @@ async function setup(t, routes) {
 test('A6、段落邊界、排除區域、Shadow DOM、清除', async (t) => {
   const { server, browser } = await setup(t);
   const page = await browser.newPage(server.url('scan.html'));
-  await idle(page);
+  await ready(page);
   const before = await page.eval('document.documentElement.outerHTML + document.getElementById("host").shadowRoot.innerHTML');
   await page.isolated(rules(['台灣', 'machine learning']));
   await idle(page);
@@ -53,6 +53,8 @@ test('A6、段落邊界、排除區域、Shadow DOM、清除', async (t) => {
 test('A11 複製標記的文字後貼上，內容正確且不帶樣式', async (t) => {
   const { server, browser } = await setup(t);
   const page = await browser.newPage(server.url('scan.html'));
+  await ready(page);
+  await page.isolated(rules(['台灣']));
   await idle(page);
   const origin = `http://localhost:${server.port}`;
   await browser.send('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
@@ -98,8 +100,8 @@ test('基準頁面的首次掃描時間與最長單段時間', async (t) => {
 
   for (const name of ['paragraphs.html', 'single.html']) {
     const page = await browser.newPage(server.url(name));
-    await idle(page);
-    await page.isolated('HL.app.clear(); HL.app.stats.scanMs = 0');
+    await ready(page);
+    await page.isolated('HL.app.stats.scanMs = 0');
     await page.eval(`window.longTasks = []; new PerformanceObserver((l) => longTasks.push(...l.getEntries().map((e) => e.duration)))
       .observe({ type: 'longtask' })`);
     await page.isolated(rules(list));

@@ -1,184 +1,48 @@
-// 協調比對、掃描、標記。掃描分段執行，避免卡住頁面。
+// 監聽設定變化，依網站決定生效的規則，交給掃描引擎。
 (function () {
   'use strict';
-  const { matcher, scanner, highlighter: highlighterModule } = globalThis.HL;
+  const { storage, rules, engine: engineModule } = globalThis.HL;
 
-  const SLICE_MS = 10;
-  const FLUSH_INTERVAL_MS = 200; // 頁面持續變動時最多約每 200 毫秒更新一次
-  const SETTLE_MS = 50; // 合併短時間內的變動
-  const OBSERVE = { subtree: true, childList: true, characterData: true, attributeFilter: ['contenteditable'] };
-  const highlighter = highlighterModule.createHighlighter();
-  const units = new Map(); // 單位 -> 命中 [{ range, color, key }]
-  const queue = new Set(); // 待掃描的單位
-  let compiled = null;
-  let job = null; // 目前單位的掃描工作（generator）
-  let jobUnit = null;
-  let scheduled = false;
-  const stats = { scanStarted: 0, scanMs: 0, maxSliceMs: 0, slices: 0, unitsScanned: 0, flushes: 0 };
-  let records = []; // 尚未處理的 DOM 變動
-  let flushTimer = 0;
-  let lastFlush = 0;
-  const observer = new MutationObserver((list) => {
-    for (const record of list) records.push(record);
-    scheduleFlush();
+  const engine = engineModule.createEngine();
+  const store = storage.createStore(chrome.storage.local);
+  const isTop = window === window.top;
+  let signature = '';
+  let latest = 0;
+
+  /** iframe 依最上層網頁的網域判斷 */
+  async function topHost() {
+    if (isTop) return location.hostname;
+    const origins = location.ancestorOrigins;
+    const origin = origins[origins.length - 1];
+    if (origin && origin !== 'null') return new URL(origin).hostname;
+    // 上層來源被遮蔽時，向最上層的 content script 詢問
+    return chrome.runtime.sendMessage({ type: 'topHost' });
+  }
+
+  let hostPromise = null;
+
+  async function refresh() {
+    const ticket = ++latest;
+    hostPromise ||= topHost();
+    const [data, host] = await Promise.all([store.load(), hostPromise]);
+    if (ticket !== latest) return; // 有更新的設定正在載入
+    const specs = typeof host === 'string' ? rules.buildSpecs(data, host) : [];
+    const next = JSON.stringify(specs);
+    if (next !== signature) {
+      signature = next;
+      engine.setRules(specs);
+    }
+    engine.loaded = true;
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local') refresh();
   });
 
-  const channel = new MessageChannel();
-  channel.port1.onmessage = runSlice;
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.type === 'getHost' && isTop) sendResponse(location.hostname);
+  });
 
-  function schedule() {
-    if (scheduled) return;
-    scheduled = true;
-    channel.port2.postMessage(null);
-  }
-
-  function enqueue(unit) {
-    if (!queue.size && !job) stats.scanStarted = performance.now();
-    queue.add(unit);
-    schedule();
-  }
-
-  function dropHits(unit) {
-    for (const hit of units.get(unit) || []) highlighter.remove(hit.color, hit.range);
-  }
-
-  /** 刪掉一個單位的紀錄，之後遇到時重新掃描 */
-  function forget(unit) {
-    if (!units.has(unit)) return;
-    dropHits(unit);
-    units.delete(unit);
-    if (jobUnit === unit) job = null;
-  }
-
-  function forgetSubtree(node) {
-    if (node.nodeType !== Node.ELEMENT_NODE) return;
-    for (const element of [node, ...node.getElementsByTagName('*')]) {
-      forget(element);
-      if (element.shadowRoot) {
-        forget(element.shadowRoot);
-        for (const child of element.shadowRoot.children) forgetSubtree(child);
-      }
-    }
-  }
-
-  /** 找出負責某個節點的單位；位於排除區域（可編輯區、svg 等）時回傳 null */
-  function unitOf(node) {
-    let unit = null;
-    for (let current = node; current; current = current.parentNode || current.host) {
-      if (current.nodeType === Node.ELEMENT_NODE && scanner.isExcluded(current)) return null;
-      if (!unit && units.has(current)) unit = current;
-    }
-    return unit;
-  }
-
-  function scheduleFlush() {
-    if (flushTimer) return;
-    const delay = Math.max(SETTLE_MS, lastFlush + FLUSH_INTERVAL_MS - performance.now());
-    flushTimer = setTimeout(flush, delay);
-  }
-
-  /** 把累積的變動換成需要重掃的單位 */
-  function flush() {
-    flushTimer = 0;
-    lastFlush = performance.now();
-    if (!compiled) return;
-    stats.flushes++;
-    const list = records;
-    records = [];
-    const targets = new Set();
-    const changed = new Set(); // 新增（或搬移）的子樹
-    let removed = false;
-    for (const record of list) {
-      if (record.type === 'attributes') {
-        // contenteditable 改變：整棵子樹重新判斷，由上層單位重掃
-        changed.add(record.target);
-        targets.add(record.target.parentNode || record.target);
-        continue;
-      }
-      targets.add(record.target.nodeType === Node.TEXT_NODE ? record.target.parentNode : record.target);
-      for (const node of record.addedNodes || []) changed.add(node);
-      if (record.removedNodes?.length) removed = true;
-    }
-    for (const node of changed) forgetSubtree(node);
-    if (removed) {
-      for (const unit of units.keys()) {
-        if (!unit.isConnected) forget(unit);
-      }
-    }
-    for (const target of targets) {
-      const unit = target?.isConnected && unitOf(target);
-      if (unit) enqueue(unit);
-    }
-  }
-
-  function* scanUnit(unit) {
-    if (unit.nodeType === Node.DOCUMENT_FRAGMENT_NODE) observer.observe(unit, OBSERVE);
-    const { segments, children } = scanner.collect(unit);
-    for (const child of children) {
-      if (!units.has(child)) queue.add(child);
-    }
-    dropHits(unit);
-    const hits = [];
-    units.set(unit, hits);
-    stats.unitsScanned++;
-    for (const segment of segments) {
-      for (const { start, end, data } of compiled.match(segment.text)) {
-        const range = scanner.toRange(segment, start, end);
-        if (!range) continue;
-        highlighter.add(data.color, range);
-        hits.push({ range, color: data.color, key: data.key });
-      }
-      yield;
-    }
-  }
-
-  function runSlice() {
-    scheduled = false;
-    if (!compiled) return;
-    const started = performance.now();
-    while (performance.now() - started < SLICE_MS) {
-      if (!job) {
-        const unit = queue.values().next().value;
-        if (!unit) break;
-        queue.delete(unit);
-        if (!unit.isConnected) continue;
-        jobUnit = unit;
-        job = scanUnit(unit);
-      }
-      if (job.next().done) job = null;
-    }
-    const elapsed = performance.now() - started;
-    stats.slices++;
-    stats.maxSliceMs = Math.max(stats.maxSliceMs, elapsed);
-    if (job || queue.size) schedule();
-    else stats.scanMs = performance.now() - stats.scanStarted;
-  }
-
-  /** 清除全部標記並停止掃描 */
-  function clear() {
-    observer.disconnect();
-    clearTimeout(flushTimer);
-    flushTimer = 0;
-    records = [];
-    compiled = null;
-    job = null;
-    queue.clear();
-    units.clear();
-    highlighter.clear();
-  }
-
-  /** specs：matcher.compile 的輸入，data 為 { color, key } */
-  function setRules(specs) {
-    clear();
-    const next = matcher.compile(specs);
-    if (!next.size) return;
-    compiled = next;
-    Object.assign(stats, { scanMs: 0, maxSliceMs: 0, slices: 0, unitsScanned: 0, flushes: 0 });
-    observer.observe(document.documentElement, OBSERVE);
-    enqueue(document.documentElement);
-  }
-
-  globalThis.HL.app = { setRules, clear, stats, units };
-
-  setRules([{ text: '台灣', rank: 1, order: 0, data: { color: '#ffe066', key: 'demo' } }]);
+  globalThis.HL.app = engine;
+  refresh();
 })();

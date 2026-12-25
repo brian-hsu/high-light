@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { launch, startServer, sleep } = require('./harness.js');
+const { settings, save } = require('./helpers.js');
 
 const HIGHLIGHTED = `[...CSS.highlights].filter(([n]) => n.startsWith('hlx-')).flatMap(([, h]) => [...h].map(String))`;
 
@@ -12,6 +13,7 @@ test('T01 擴充載入後標記主頁面與 iframe，HTML 不變', async (t) => 
 
   // 先在沒有擴充介入的情況下記錄原始 HTML
   const raw = await (await fetch(`http://127.0.0.1:${server.port}/basic.html`)).text();
+  await save(browser, settings([{ keywords: ['台灣'] }]));
   const page = await browser.newPage(server.url('basic.html'));
   await page.waitFor(`${HIGHLIGHTED}.length === 2`);
   assert.deepStrictEqual(await page.eval(HIGHLIGHTED), ['台灣', '台灣']);

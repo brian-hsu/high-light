@@ -9,7 +9,7 @@
 | [T03 頁面掃描與標記](T03-scan-highlight.md) | 1 核心標記 | T02 | F4、6.1、6.5 | A6、A11 | 完成 |
 | [T04 動態內容](T04-dynamic-content.md) | 1 核心標記 | T03 | F9、6.5 | A9 | 完成 |
 | [T05 資料層](T05-storage.md) | 2 群組管理 | T01 | F1、F2、F10、5 | A12、A13 | 完成 |
-| [T06 群組套用與網站範圍](T06-apply-groups.md) | 2 群組管理 | T04、T05 | F1、F2、F9 | A8 | 待辦 |
+| [T06 群組套用與網站範圍](T06-apply-groups.md) | 2 群組管理 | T04、T05 | F1、F2、F9 | A8 | 完成 |
 | [T07 設定頁](T07-options-page.md) | 2 群組管理 | T06 | F1、F2、F10、4 | A12、A13 | 待辦 |
 | [T08 命中數量](T08-hit-counts.md) | 3 臨時標記與操作 | T06 | F6 | — | 待辦 |
 | [T09 Popup 與臨時關鍵字](T09-popup-temp-keywords.md) | 3 臨時標記與操作 | T07、T08 | F2、F3、F6、4 | A10 | 待辦 |
