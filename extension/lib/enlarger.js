@@ -60,6 +60,30 @@
     const index = new Map(); // 原本的文字節點、新增的節點 -> record
     const byUnit = new Map(); // 單位 -> Set(record)
 
+    // 讀選取範圍可能強制重新排版，一批修改只在開始前讀一次
+    const selections = new Map(); // 樹的根 -> { selection, nodes }
+    let depth = 0;
+
+    function batch(change) {
+      depth++;
+      try {
+        return change();
+      } finally {
+        if (--depth === 0) selections.clear();
+      }
+    }
+
+    function selectionOf(node) {
+      const scope = node.getRootNode();
+      let found = selections.get(scope);
+      if (!found) {
+        const selection = scope !== document && scope.getSelection ? scope.getSelection() : document.getSelection();
+        const nodes = selection?.rangeCount ? [selection.anchorNode, selection.focusNode] : [];
+        selections.set(scope, found = { selection, nodes });
+      }
+      return found;
+    }
+
     function ensureStyle(node) {
       const scope = node.getRootNode();
       scopes.add(scope);
@@ -74,49 +98,68 @@
      */
     function preserve(before, change) {
       const starts = new Map();
+      const containers = new Set(); // 端點落在這些元素上也可能受影響
       let total = 0;
       for (const node of before) {
         starts.set(node, total);
         total += node.length;
-      }
-      const endOf = (child) => {
-        if (starts.has(child)) return starts.get(child) + child.length;
-        if (!isOurs(child)) return null;
-        for (let node = child.lastChild; node; node = node.lastChild) {
-          if (starts.has(node)) return starts.get(node) + node.length;
+        let parent = node.parentNode;
+        while (parent && isOurs(parent)) {
+          containers.add(parent);
+          parent = parent.parentNode;
         }
-        return null;
+        if (parent) containers.add(parent);
+      }
+      const near = (node) => starts.has(node) || containers.has(node);
+      const watched = selectionOf(before[0]);
+      const selected = watched.nodes.some(near);
+      const following = tracked().filter((range) => near(range.startContainer) || near(range.endContainer));
+      if (!selected && !following.length) {
+        change();
+        return;
+      }
+      /** 我們的節點（或外框）裡第一個、最後一個文字節點；不是我們的回傳 null */
+      const textOf = (child, edge) => {
+        let node = child;
+        while (node && !starts.has(node) && (isOurs(node) || isOurs(node.parentNode))) node = node[edge];
+        return starts.has(node) ? node : null;
       };
-      const offsetOf = (node, offset) => {
-        if (starts.has(node)) return starts.get(node) + offset;
-        if (node.nodeType === Node.TEXT_NODE) return null;
+      /**
+       * 把端點記成 { at }（這段文字裡的第幾個字），或 { container, ref }（某個子節點之前）。
+       * 不受這次修改影響時回傳 null。
+       */
+      const capture = (node, offset) => {
+        if (starts.has(node)) return { at: starts.get(node) + offset };
+        if (!containers.has(node)) return null;
         const previous = node.childNodes[offset - 1];
-        if (previous) return endOf(previous);
-        return isOurs(node) && starts.has(node.firstChild) ? starts.get(node.firstChild) : null;
+        const last = previous && textOf(previous, 'lastChild');
+        if (last) return { at: starts.get(last) + last.length };
+        const next = node.childNodes[offset];
+        const first = next && textOf(next, 'firstChild');
+        if (first) return { at: starts.get(first) };
+        return { container: node, ref: next || null };
       };
-
-      const scope = before[0].getRootNode();
-      const selection = scope !== document && scope.getSelection ? scope.getSelection() : document.getSelection();
+      const { selection } = watched;
       let anchor = null;
       let focus = null;
       let forward = true;
-      if (selection?.rangeCount && selection.anchorNode) {
-        anchor = offsetOf(selection.anchorNode, selection.anchorOffset);
-        focus = offsetOf(selection.focusNode, selection.focusOffset);
-        if (anchor !== null || focus !== null) {
+      if (selected) {
+        anchor = capture(selection.anchorNode, selection.anchorOffset);
+        focus = capture(selection.focusNode, selection.focusOffset);
+        if (anchor || focus) {
           const range = selection.getRangeAt(0);
           forward = selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset;
         }
       }
-      const ranges = tracked().map((range) => ({
+      const ranges = following.map((range) => ({
         range,
-        start: offsetOf(range.startContainer, range.startOffset),
-        end: offsetOf(range.endContainer, range.endOffset),
-      })).filter((t) => t.start !== null || t.end !== null);
+        start: capture(range.startContainer, range.startOffset),
+        end: capture(range.endContainer, range.endOffset),
+      })).filter((t) => t.start || t.end);
 
       const after = change();
 
-      if (anchor === null && focus === null && !ranges.length) return;
+      if (!anchor && !focus && !ranges.length) return;
       /** 開頭端落在邊界時取後面的節點，結尾端取前面的 */
       const locate = (offset, isStart) => {
         let position = 0;
@@ -130,15 +173,24 @@
         const node = last || after[after.length - 1];
         return [node, node.length];
       };
-      if (anchor !== null || focus !== null) {
-        const collapsed = anchor === focus;
-        const from = anchor === null ? [selection.anchorNode, selection.anchorOffset] : locate(anchor, !collapsed && forward);
-        const to = focus === null ? [selection.focusNode, selection.focusOffset] : locate(focus, !collapsed && !forward);
-        if (from[0] && to[0]) selection.setBaseAndExtent(...from, ...to);
+      const place = (point, isStart) => {
+        if ('at' in point) return locate(point.at, isStart);
+        const { container, ref } = point;
+        const index = ref?.parentNode === container ? Array.prototype.indexOf.call(container.childNodes, ref) : -1;
+        return [container, index === -1 ? container.childNodes.length : index];
+      };
+      if (anchor || focus) {
+        const collapsed = anchor && focus && anchor.at !== undefined && anchor.at === focus.at;
+        const from = anchor ? place(anchor, !collapsed && forward) : [selection.anchorNode, selection.anchorOffset];
+        const to = focus ? place(focus, !collapsed && !forward) : [selection.focusNode, selection.focusOffset];
+        if (from[0] && to[0]) {
+          selection.setBaseAndExtent(...from, ...to);
+          watched.nodes = [from[0], to[0]];
+        }
       }
       for (const { range, start, end } of ranges) {
-        if (start !== null) range.setStart(...locate(start, true));
-        if (end !== null) range.setEnd(...locate(end, start === end));
+        if (start) range.setStart(...place(start, true));
+        if (end) range.setEnd(...place(end, start?.at !== undefined && start.at === end.at));
       }
     }
 
@@ -191,8 +243,7 @@
           record.added.push(run);
         } else {
           // 原本的節點只留下第一個命中之前的文字
-          const cut = Math.max(Math.min(...hits.filter((h) => h.end > base && h.start < base + full.length)
-            .map((h) => h.start)) - base, 0);
+          const cut = Math.max(hits[0].start - base, 0);
           const rest = pieces(full.slice(cut), base + cut, hits, added);
           record.originals.push({ node: last, text: last.data, written: false });
           last.data = full.slice(0, cut);
@@ -211,35 +262,50 @@
     }
 
     /**
-     * 放大段落裡的命中。hits 為 [{ start, end, scale }]（段落內位置、不重疊）。
-     * 回傳指向包裝後節點的段落；頁面已變動而對不上時原樣回傳。
+     * 準備放大段落裡的命中。hits 為 [{ start, end, scale }]（段落內位置、不重疊）。
+     * 回傳 { run, segment }：run(毫秒) 分批包裝，全部完成時回傳 true，
+     * 之後 segment 是指向包裝後節點的段落。頁面已變動而對不上的節點維持原樣。
      */
-    function wrap(unit, segment, hits) {
+    function prepare(unit, segment, hits) {
       const sorted = [...hits].sort((a, b) => a.start - b.start);
-      const overlaps = (from, to) => sorted.some((h) => h.start < to && h.end > from);
       // 先讀完排版資訊再修改，避免每改一次就重新計算樣式
       const groups = [];
+      let first = 0; // 第一個可能和目前這組重疊的命中
       for (let i = 0; i < segment.parts.length;) {
-        const first = segment.parts[i];
-        const { node } = first;
-        const run = Boolean(node.parentNode) && splitsChildren(node);
-        const members = [first];
+        const head = segment.parts[i];
+        const run = Boolean(head.node.parentNode) && splitsChildren(head.node);
+        const members = [head];
         i++;
         while (run && i < segment.parts.length && follows(members[members.length - 1].node, segment.parts[i].node)) {
           members.push(segment.parts[i++]);
         }
-        const end = members[members.length - 1];
-        const valid = members.every((p) => p.node.parentNode && !index.has(p.node)
-          && p.node.data === segment.text.slice(p.start, p.start + p.node.length));
-        const touched = valid && overlaps(first.start, end.start + end.node.length);
-        groups.push({ parts: members, run, touched });
+        const tail = members[members.length - 1];
+        const end = tail.start + tail.node.length;
+        while (first < sorted.length && sorted[first].end <= head.start) first++;
+        let last = first;
+        while (last < sorted.length && sorted[last].start < end) last++;
+        groups.push({ parts: members, run, hits: sorted.slice(first, last) });
       }
+
       const parts = [];
-      for (const group of groups) {
-        if (group.touched) wrapOne(unit, group, sorted, parts);
-        else parts.push(...group.parts);
-      }
-      return { text: segment.text, parts };
+      let next = 0;
+      const unchanged = (p) => p.node.parentNode && !index.has(p.node)
+        && p.node.data === segment.text.slice(p.start, p.start + p.node.length);
+      return {
+        segment: { text: segment.text, parts },
+        run(budgetMs) {
+          const deadline = performance.now() + budgetMs;
+          return batch(() => {
+            while (next < groups.length) {
+              const group = groups[next++];
+              if (group.hits.length && group.parts.every(unchanged)) wrapOne(unit, group, group.hits, parts);
+              else parts.push(...group.parts);
+              if (performance.now() >= deadline) break;
+            }
+            return next === groups.length;
+          });
+        },
+      };
     }
 
     // ---- 還原 ----
@@ -275,19 +341,26 @@
     }
 
     function restore(unit) {
-      for (const record of [...(byUnit.get(unit) || [])]) restoreRecord(record);
+      batch(() => {
+        for (const record of [...(byUnit.get(unit) || [])]) restoreRecord(record);
+      });
     }
 
     function restoreAll() {
-      for (const unit of [...byUnit.keys()]) restore(unit);
+      batch(() => {
+        for (const unit of [...byUnit.keys()]) restore(unit);
+      });
       for (const scope of scopes) scope.adoptedStyleSheets = scope.adoptedStyleSheets.filter((s) => s !== sheet);
       scopes.clear();
     }
 
     // ---- 網頁的變動 ----
 
-    /** 網頁改到相關內容時立即還原；回傳需要重新掃描的單位 */
-    function react(mutations) {
+    /**
+     * 網頁改到相關內容時立即還原；回傳需要重新掃描的單位。
+     * beforeRestore 在還原前收到受影響的單位和紀錄數。
+     */
+    function react(mutations, beforeRestore) {
       const dirty = new Set();
       const parents = new Set();
       const editable = [];
@@ -327,10 +400,12 @@
           if (editable.some((element) => element.contains(record.originals[0].node))) dirty.add(record);
         }
       }
-      const units = new Set();
-      for (const record of dirty) {
-        units.add(record.unit);
-        restoreRecord(record);
+      const units = new Set([...dirty].map((record) => record.unit));
+      if (dirty.size) {
+        beforeRestore?.(units, dirty.size);
+        batch(() => {
+          for (const record of dirty) restoreRecord(record);
+        });
       }
       return units;
     }
@@ -346,7 +421,8 @@
     }
 
     return {
-      wrap,
+      prepare,
+      batch,
       restore,
       restoreAll,
       react,

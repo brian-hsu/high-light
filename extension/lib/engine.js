@@ -26,6 +26,40 @@
   }
 
   /**
+   * 等頁面穩定後呼叫 done：太早插入元素，會讓伺服器端產生內容的頁面在啟動（hydration）時對不上。
+   * 載入完成後等瀏覽器有空再多等一下；一直載不完時最多等 SETTLE_LIMIT_MS。
+   */
+  function whenSettled(done) {
+    const AFTER_LOAD_MS = 500;
+    const SETTLE_LIMIT_MS = 10000;
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      requestIdleCallback(() => setTimeout(done, AFTER_LOAD_MS), { timeout: 3000 });
+    };
+    if (document.readyState === 'complete') start();
+    else {
+      addEventListener('load', start, { once: true });
+      setTimeout(start, SETTLE_LIMIT_MS);
+    }
+  }
+
+  /** 使用者按住滑鼠（正在拖曳選取）期間通知 false，放開後通知 true */
+  function watchPointer(onRelease) {
+    const state = { down: false };
+    const release = () => {
+      if (!state.down) return;
+      state.down = false;
+      onRelease();
+    };
+    addEventListener('mousedown', (e) => { if (e.button === 0) state.down = true; }, true);
+    for (const type of ['mouseup', 'dragend', 'contextmenu', 'blur']) addEventListener(type, release, true);
+    addEventListener('mousemove', (e) => { if (!(e.buttons & 1)) release(); }, true);
+    return state;
+  }
+
+  /**
    * onIdle：掃描告一段落或標記清除時呼叫。
    * tracked：回傳放大字體時需要維持位置的 Range。
    */
@@ -37,6 +71,17 @@
     const highlighter = highlighterModule.createHighlighter();
     const enlarger = enlargerModule.createEnlarger({ tracked });
     const restored = new Set(); // 因網頁變動而還原、需要重掃的單位
+    const waiting = new Set(); // 頁面還沒穩定，之後才能放大的單位
+    let enlarging = false; // 目前的規則有沒有要放大的
+    let settled = false;
+    const pointer = watchPointer(() => { if (job || queue.size) schedule(); });
+    whenSettled(() => {
+      settled = true;
+      for (const unit of waiting) {
+        if (unit.isConnected && units.has(unit)) enqueue(unit);
+      }
+      waiting.clear();
+    });
     const units = new Map(); // 單位 -> 命中 [{ range, key }]
     const queue = new Set(); // 待掃描的單位
     let compiled = null;
@@ -54,7 +99,10 @@
       for (const record of list) records.push(record);
       if (enlarger.size) {
         // 在畫面更新前先還原，再排入重新掃描
-        for (const unit of enlarger.react(list)) restored.add(unit);
+        const changed = enlarger.react(list, (affected, size) => {
+          if (size > 100) affected.forEach(dropHits);
+        });
+        for (const unit of changed) restored.add(unit);
         observer.takeRecords(); // 還原是自己的修改
       }
       scheduleFlush();
@@ -85,8 +133,20 @@
       schedule();
     }
 
+    // 網頁上存在大量 live Range 時，每次增刪節點都很慢；用完的移到另一份文件
+    const discarded = document.implementation.createHTMLDocument('');
+
     function dropHits(unit) {
-      for (const hit of units.get(unit) || []) highlighter.remove(hit.range);
+      const hits = units.get(unit);
+      if (!hits?.length) return;
+      for (const { range } of hits) {
+        highlighter.remove(range);
+        if (enlarger.size) {
+          range.setStart(discarded, 0);
+          range.setEnd(discarded, 0);
+        }
+      }
+      hits.length = 0;
     }
 
     /** 刪掉一個單位的紀錄，之後遇到時重新掃描 */
@@ -183,7 +243,13 @@
         // 同一段的命中全部算完才包裝，位置不會錯開；沒有放大的群組不經過這裡
         const big = found.filter((hit) => hit.data.style.fontScale > 1)
           .map(({ start, end, data }) => ({ start, end, scale: data.style.fontScale }));
-        if (big.length) segment = mutate(() => enlarger.wrap(unit, segment, big));
+        if (big.length && !settled) waiting.add(unit);
+        else if (big.length) {
+          yield; // 比對和包裝分屬不同段
+          const task = mutate(() => enlarger.prepare(unit, segment, big));
+          while (!mutate(() => task.run(SLICE_MS))) yield;
+          segment = task.segment;
+        }
         for (const { start, end, data } of found) {
           const range = scanner.toRange(segment, start, end);
           if (!range) continue;
@@ -196,19 +262,22 @@
 
     function runSlice() {
       scheduled = false;
-      if (!compiled) return;
+      // 拖曳選取中不改動文字節點，放開滑鼠再繼續
+      if (!compiled || (pointer.down && enlarging)) return;
       const started = performance.now();
-      while (performance.now() - started < SLICE_MS) {
-        if (!job) {
-          const unit = queue.values().next().value;
-          if (!unit) break;
-          queue.delete(unit);
-          if (!unit.isConnected) continue;
-          jobUnit = unit;
-          job = scanUnit(unit);
+      enlarger.batch(() => {
+        while (performance.now() - started < SLICE_MS) {
+          if (!job) {
+            const unit = queue.values().next().value;
+            if (!unit) break;
+            queue.delete(unit);
+            if (!unit.isConnected) continue;
+            jobUnit = unit;
+            job = scanUnit(unit);
+          }
+          if (job.next().done) job = null;
         }
-        if (job.next().done) job = null;
-      }
+      });
       const elapsed = performance.now() - started;
       stats.slices++;
       stats.maxSliceMs = Math.max(stats.maxSliceMs, elapsed);
@@ -221,6 +290,7 @@
 
     /** 清除全部標記並停止掃描 */
     function clear() {
+      for (const unit of units.keys()) dropHits(unit);
       mutate(() => enlarger.restoreAll());
       observer.disconnect();
       stats.observing = false;
@@ -228,6 +298,7 @@
       flushTimer = 0;
       records = [];
       restored.clear();
+      waiting.clear();
       compiled = null;
       job = null;
       queue.clear();
@@ -241,6 +312,7 @@
       const next = matcher.compile(specs);
       if (!next.size) return;
       compiled = next;
+      enlarging = specs.some((spec) => spec.data.style?.fontScale > 1);
       Object.assign(stats, { scanMs: 0, maxSliceMs: 0, slices: 0, unitsScanned: 0, flushes: 0 });
       observer.observe(document.documentElement, OBSERVE);
       stats.observing = true;
@@ -266,7 +338,12 @@
       return { total: hits.length, counts };
     }
 
-    return { setRules, clear, count, visibleHits, highlighter, stats, units };
+    return {
+      setRules, clear, count, visibleHits, highlighter, stats, units,
+      /** 所有該放大的都已經放大 */
+      get enlarged() { return !enlarging || (settled && !job && !queue.size); },
+      get wrapCount() { return enlarger.size; },
+    };
   }
 
   root.HL.engine = { createEngine };

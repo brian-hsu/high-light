@@ -40,6 +40,6 @@ async function save(browser, data) {
 /** content script 已載入並讀完設定 */
 const ready = (session) => session.waitFor('HL.app.loaded', { contextEval: (e) => session.isolated(e) });
 
-const idle = (session) => session.waitFor('HL.app.stats.scanMs > 0', { contextEval: (e) => session.isolated(e) });
+const idle = (session) => session.waitFor('HL.app.stats.scanMs > 0 && HL.app.enlarged', { contextEval: (e) => session.isolated(e) });
 
 module.exports = { HIGHLIGHTS, ALL_TEXT, rules, idle, settings, save, ready };
