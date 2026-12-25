@@ -1,0 +1,8 @@
+{
+  "name": "high-light",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "test:chrome": "node --test --test-concurrency=4 tests/chrome/*.e2e.js"
+  }
+}
