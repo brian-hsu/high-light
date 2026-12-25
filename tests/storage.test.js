@@ -236,7 +236,7 @@ test('A21 沒有任何看得見的效果時不儲存並說明原因', async () =
   await store.update((data) => { id = S.addGroup(data, { name: '甲' }).id; });
   const before = await store.load();
   const nothing = { background: false, textColor: 'keep', bold: false, line: 'none', fontScale: 1 };
-  await assert.rejects(store.update((data) => S.updateGroup(data, id, { style: nothing })), /群組「甲」的沒有任何看得見的效果/);
+  await assert.rejects(store.update((data) => S.updateGroup(data, id, { style: nothing })), /群組「甲」的標記樣式沒有任何看得見的效果/);
   assert.deepStrictEqual(await store.load(), before);
   const file = JSON.parse(S.exportData(before));
   Object.assign(file.groups[0].style, nothing);

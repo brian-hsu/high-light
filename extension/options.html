@@ -26,9 +26,55 @@
       <label><input id="group-enabled" type="checkbox"> 啟用</label>
     </div>
 
-    <fieldset>
-      <legend>群組顏色</legend>
-      <div id="group-colors" class="swatches"></div>
+    <fieldset id="style">
+      <legend>標記樣式</legend>
+      <div class="row">
+        <span id="group-colors-label">群組顏色</span>
+        <div id="group-colors" class="swatches" role="group" aria-labelledby="group-colors-label"></div>
+      </div>
+      <label><input id="style-background" type="checkbox"> 底色（使用標記色）</label>
+      <div class="row">
+        <label>文字色
+          <select id="style-text-color">
+            <option value="auto">自動</option>
+            <option value="keep">保持網頁原色</option>
+            <option value="custom">自訂</option>
+          </select>
+        </label>
+        <input id="style-text-custom" type="color" aria-label="自訂文字色">
+      </div>
+      <label><input id="style-bold" type="checkbox"> 粗體</label>
+      <div class="row">
+        <label>線條
+          <select id="style-line">
+            <option value="none">無</option>
+            <option value="underline">底線</option>
+            <option value="wavy">波浪線</option>
+            <option value="strike">刪除線</option>
+          </select>
+        </label>
+        <span id="line-color" class="row">
+          <label>線條顏色
+            <select id="style-line-color">
+              <option value="auto">自動</option>
+              <option value="custom">自訂</option>
+            </select>
+          </label>
+          <input id="style-line-custom" type="color" aria-label="自訂線條顏色">
+        </span>
+      </div>
+      <label>字體大小
+        <select id="style-font-scale">
+          <option value="1">原本大小</option>
+          <option value="1.2">1.2 倍</option>
+          <option value="1.4">1.4 倍</option>
+          <option value="1.6">1.6 倍</option>
+          <option value="2">2 倍</option>
+        </select>
+      </label>
+      <p id="scale-hint" class="hint" hidden>放大會影響網頁排版：換行位置會改變，固定寬度的按鈕、選單可能被截斷；複製到支援格式的軟體時可能帶著放大樣式。少數網站可能不相容，可用下面的「網站範圍」排除。</p>
+      <p id="preview-label" class="hint">預覽</p>
+      <div id="preview" role="group" aria-labelledby="preview-label">這是一般文字，這是標記的文字，後面也是一般文字。</div>
     </fieldset>
 
     <fieldset>
@@ -104,6 +150,9 @@
 <script src="lib/colors.js"></script>
 <script src="lib/styles.js"></script>
 <script src="lib/storage.js"></script>
+<script src="lib/scanner.js"></script>
+<script src="lib/highlighter.js"></script>
+<script src="lib/enlarger.js"></script>
 <script src="lib/ui.js"></script>
 <script src="options.js"></script>
 </body>

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { storage: S, colors, ui: { h, reconcile, setValue } } = globalThis.HL;
+  const { storage: S, colors, styles, scanner, highlighter, enlarger, ui: { h, reconcile, setValue } } = globalThis.HL;
   const $ = (selector) => document.querySelector(selector);
 
   const store = S.createStore(chrome.storage.local);
@@ -39,7 +39,8 @@
   /** 色盤加自訂顏色；onPick 收到顏色 */
   function swatches(container, onPick) {
     const buttons = colors.PALETTE.map((color) => h('button', {
-      type: 'button', className: 'swatch', title: color, 'data-color': color, onclick: () => onPick(color),
+      type: 'button', className: 'swatch', title: color, 'aria-label': `顏色 ${color}`, 'data-color': color,
+      onclick: () => onPick(color),
     }));
     for (const button of buttons) button.style.background = button.dataset.color;
     const custom = h('input', { type: 'color', title: '自訂顏色', onchange: (e) => onPick(e.target.value) });
@@ -53,6 +54,78 @@
     const custom = container.querySelector('input[type="color"]');
     if (color) custom.value = color;
   }
+
+  // ---- 標記樣式 ----
+
+  // 預覽用和網頁上相同的標記、放大程式，外觀才會一致
+  const preview = $('#preview');
+  const previewMarker = highlighter.createHighlighter();
+  const previewEnlarger = enlarger.createEnlarger();
+  const sample = preview.textContent;
+  const sampleStart = sample.indexOf('這是標記的文字');
+  const sampleEnd = sampleStart + '這是標記的文字'.length;
+
+  function renderPreview({ color, style }) {
+    previewMarker.clear();
+    previewEnlarger.restore(preview);
+    let segment = { text: sample, parts: [{ node: preview.firstChild, start: 0 }] };
+    if (style.fontScale > 1) {
+      const task = previewEnlarger.prepare(preview, segment,
+        [{ start: sampleStart, end: sampleEnd, scale: style.fontScale }]);
+      task.run(Infinity);
+      segment = task.segment;
+    }
+    previewMarker.add(color, style, scanner.toRange(segment, sampleStart, sampleEnd));
+  }
+
+  function renderStyle(current) {
+    const { style } = current;
+    const custom = (value) => (value.startsWith('#') ? 'custom' : value);
+    $('#style-background').checked = style.background;
+    $('#style-bold').checked = style.bold;
+    $('#style-text-color').value = custom(style.textColor);
+    $('#style-text-custom').hidden = !style.textColor.startsWith('#');
+    if (style.textColor.startsWith('#')) $('#style-text-custom').value = style.textColor;
+    $('#style-line').value = style.line;
+    $('#line-color').hidden = style.line === 'none';
+    $('#style-line-color').value = custom(style.lineColor);
+    $('#style-line-custom').hidden = !style.lineColor.startsWith('#');
+    if (style.lineColor.startsWith('#')) $('#style-line-custom').value = style.lineColor;
+    $('#style-font-scale').value = String(style.fontScale);
+    $('#scale-hint').hidden = style.fontScale === 1;
+    renderPreview(current);
+  }
+
+  /** 控制項改變時只更新那一個欄位；不接受的組合由 save 顯示原因，重畫後還原 */
+  function styleControl(selector, field, read) {
+    const control = $(selector);
+    // 顏色選擇視窗開著時可能切換群組，所以開啟時就記下目標
+    let target = '';
+    if (control.type === 'color') control.addEventListener('click', () => { target = selectedId; });
+    control.addEventListener('change', () => {
+      const id = target || selectedId;
+      target = '';
+      const value = read(control, data.groups.find((g) => g.id === id));
+      save((d) => S.updateGroup(d, id, { style: { [field]: value } }));
+    });
+  }
+
+  /** 選「自訂」時，以目前實際畫出的顏色當起點 */
+  const startingColor = (current, part) => {
+    const value = styles.resolve(current.color, current.style)[part];
+    return colors.isColor(value) ? value : current.color;
+  };
+
+  styleControl('#style-background', 'background', (e) => e.checked);
+  styleControl('#style-bold', 'bold', (e) => e.checked);
+  styleControl('#style-text-color', 'textColor',
+    (e, current) => (e.value === 'custom' ? startingColor(current, 'color') : e.value));
+  styleControl('#style-text-custom', 'textColor', (e) => e.value);
+  styleControl('#style-line', 'line', (e) => e.value);
+  styleControl('#style-line-color', 'lineColor',
+    (e, current) => (e.value === 'custom' ? startingColor(current, 'lineColor') : e.value));
+  styleControl('#style-line-custom', 'lineColor', (e) => e.value);
+  styleControl('#style-font-scale', 'fontScale', (e) => Number(e.value));
 
   // ---- 群組清單 ----
 
@@ -280,6 +353,7 @@
     setValue($('#group-name'), current.name);
     $('#group-enabled').checked = current.enabled;
     markSwatch($('#group-colors'), current.color);
+    renderStyle(current);
     for (const box of $('#group-options').querySelectorAll('input')) box.checked = current.options[box.dataset.option];
     for (const radio of $('#site-mode').querySelectorAll('input')) radio.checked = radio.value === current.siteMode;
     $('#sites-label').hidden = current.siteMode === 'all';

@@ -41,7 +41,7 @@
     }
     const { background, textColor, bold, line, fontScale } = style;
     if (!background && textColor === 'keep' && !bold && line === 'none' && fontScale === 1) {
-      return '沒有任何看得見的效果：底色、改變文字色、粗體、線條、放大至少要有一種';
+      return '標記樣式沒有任何看得見的效果：底色、改變文字色、粗體、線條、放大至少要有一種';
     }
     return null;
   }
