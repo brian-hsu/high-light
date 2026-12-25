@@ -32,7 +32,7 @@
     const SETTLE_MS = 50; // 合併短時間內的變動
     const OBSERVE = { subtree: true, childList: true, characterData: true, attributeFilter: ['contenteditable'] };
     const highlighter = highlighterModule.createHighlighter();
-    const units = new Map(); // 單位 -> 命中 [{ range, color, key }]
+    const units = new Map(); // 單位 -> 命中 [{ range, key }]
     const queue = new Set(); // 待掃描的單位
     let compiled = null;
     let job = null; // 目前單位的掃描工作（generator）
@@ -63,7 +63,7 @@
     }
 
     function dropHits(unit) {
-      for (const hit of units.get(unit) || []) highlighter.remove(hit.color, hit.range);
+      for (const hit of units.get(unit) || []) highlighter.remove(hit.range);
     }
 
     /** 刪掉一個單位的紀錄，之後遇到時重新掃描 */
@@ -150,8 +150,8 @@
         for (const { start, end, data } of compiled.match(segment.text)) {
           const range = scanner.toRange(segment, start, end);
           if (!range) continue;
-          highlighter.add(data.color, range);
-          hits.push({ range, color: data.color, key: data.key });
+          highlighter.add(data.color, data.style, range);
+          hits.push({ range, key: data.key });
         }
         yield;
       }
@@ -196,7 +196,7 @@
       highlighter.clear();
     }
 
-    /** specs：matcher.compile 的輸入，data 為 { color, key }。沒有規則時不監看頁面 */
+    /** specs：matcher.compile 的輸入，data 為 { color, style, key }。沒有規則時不監看頁面 */
     function setRules(specs) {
       clear();
       const next = matcher.compile(specs);

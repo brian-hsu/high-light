@@ -7,16 +7,18 @@ const HIGHLIGHTS = `Object.fromEntries([...CSS.highlights].filter(([n]) => n.sta
 
 const ALL_TEXT = `[...CSS.highlights].filter(([n]) => n.startsWith('hlx-')).flatMap(([, h]) => [...h].map(String))`;
 
-/** 直接指定比對規則（略過儲存層），keywords 為字串或 { text, options, color } */
+/** 直接指定比對規則（略過儲存層），keywords 為字串或 { text, options, color, style } */
 function rules(keywords) {
   const specs = keywords.map((k, order) => {
     const item = typeof k === 'string' ? { text: k } : k;
-    return { text: item.text, options: item.options, rank: 1, order, data: { color: item.color || '#ffe066', key: item.text } };
+    const data = { color: item.color || '#ffe066', style: { ...styles.DEFAULT_STYLE, ...item.style }, key: item.text };
+    return { text: item.text, options: item.options, rank: 1, order, data };
   });
   return `HL.app.setRules(${JSON.stringify(specs)})`;
 }
 
 const S = require('../../extension/lib/storage.js');
+const styles = require('../../extension/lib/styles.js');
 
 /** 用 [{ name, keywords, ...群組欄位 }] 建立一份設定資料 */
 function settings(groups, extra = {}) {
