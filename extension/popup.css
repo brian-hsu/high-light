@@ -11,6 +11,10 @@ details { margin: 4px 0; }
 .group-head .total { margin-left: auto; }
 .keyword { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 1px 4px 1px 22px; }
 #temp-list .keyword { padding-left: 4px; }
+button.keyword { border: 1px solid transparent; background: none; }
+button.keyword[aria-pressed="true"] { border-color: #0969da; background: #ddf4ff; }
+#nav { border-top: 1px solid #d8dee4; padding-top: 8px; }
+#position { margin-left: auto; font-variant-numeric: tabular-nums; }
 .keyword .text { flex: 1; overflow-wrap: anywhere; text-align: left; }
 .keyword.zero, .group.off { color: #8c959f; }
 .keyword.zero .dot, .group.off .dot { opacity: 0.35; }

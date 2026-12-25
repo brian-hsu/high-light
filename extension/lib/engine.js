@@ -227,7 +227,7 @@
       return { total: hits.length, counts };
     }
 
-    return { setRules, clear, count, visibleHits, stats, units };
+    return { setRules, clear, count, visibleHits, highlighter, stats, units };
   }
 
   root.HL.engine = { createEngine };

@@ -37,6 +37,11 @@ function recount(tabId) {
 
 chrome.runtime.onInstalled.addListener(() => chrome.action.setBadgeBackgroundColor({ color: '#57606a' }));
 
+chrome.commands.onCommand.addListener((command, tab) => {
+  const direction = { 'next-hit': 1, 'prev-hit': -1 }[command];
+  if (direction && tab) chrome.tabs.sendMessage(tab.id, { type: 'nav', direction }, { frameId: 0 }).catch(() => {});
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(rules.tempKey(tabId));
   navigator.locks.request(countsKey(tabId), () => chrome.storage.session.remove(countsKey(tabId)));

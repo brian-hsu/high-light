@@ -23,6 +23,7 @@
         "lib/scanner.js",
         "lib/highlighter.js",
         "lib/engine.js",
+        "lib/jump.js",
         "content.js"
       ],
       "all_frames": true,
@@ -41,5 +42,19 @@
   "action": {
     "default_title": "關鍵字 Highlight",
     "default_popup": "popup.html"
+  },
+  "commands": {
+    "prev-hit": {
+      "suggested_key": {
+        "default": "Alt+K"
+      },
+      "description": "跳到上一個標記"
+    },
+    "next-hit": {
+      "suggested_key": {
+        "default": "Alt+J"
+      },
+      "description": "跳到下一個標記"
+    }
   }
 }

@@ -28,6 +28,17 @@
   let data = await store.load();
   let temp = (await chrome.storage.session.get(tempKey))[tempKey] || rules.emptyTemp();
   let totals = await chrome.runtime.sendMessage({ type: 'getCounts', tabId });
+  let nav = { index: 0, total: 0, filter: null };
+
+  /** 跳轉在主頁面的 content script 進行 */
+  async function ask(message) {
+    try {
+      nav = (await chrome.tabs.sendMessage(tabId, message, { frameId: 0 })) || nav;
+    } catch { /* 分頁正在換頁或已關閉 */ }
+    render();
+  }
+  $('#prev').addEventListener('click', () => ask({ type: 'nav', direction: -1 }));
+  $('#next').addEventListener('click', () => ask({ type: 'nav', direction: 1 }));
 
   function showStatus(message) {
     $('#status').textContent = message || '';
@@ -113,14 +124,18 @@
 
   // ---- 清單 ----
 
-  function createKeyword() {
-    return h('li', {}, h('div', { className: 'keyword' },
-      h('span', { className: 'dot' }), h('span', { className: 'text' }), h('span', { className: 'count' })));
+  function createKeyword(item) {
+    const key = item.id;
+    // 點一下只在這個關鍵字之間跳轉，再點一次取消
+    return h('li', {}, h('button', {
+      type: 'button', className: 'keyword', onclick: () => ask({ type: 'filter', key: nav.filter === key ? null : key }),
+    }, h('span', { className: 'dot' }), h('span', { className: 'text' }), h('span', { className: 'count' })));
   }
 
   function updateKeyword(li, item) {
     const n = totals.counts[item.id] || 0;
     li.querySelector('.keyword').classList.toggle('zero', n === 0);
+    li.querySelector('.keyword').setAttribute('aria-pressed', String(nav.filter === item.id));
     li.querySelector('.dot').style.background = item.color;
     li.querySelector('.text').textContent = item.text;
     li.querySelector('.count').textContent = n;
@@ -165,6 +180,23 @@
     const applicable = data.groups.filter((g) => S.isGroupActive({ ...g, enabled: true }, host));
     reconcile($('#groups'), applicable, createGroup, updateGroup);
     $('#no-groups').hidden = applicable.length > 0;
+    renderNav(applicable, words);
+  }
+
+  function renderNav(groups, words) {
+    $('#position').textContent = `${nav.index} / ${nav.total}`;
+    $('#prev').disabled = $('#next').disabled = nav.total === 0;
+    const filtered = nav.filter && [
+      ...words.map((w) => [`temp:${w.text}`, w.text]),
+      ...groups.flatMap((g) => g.keywords.map((k) => [`${g.id}:${k.id}`, k.text])),
+    ].find(([key]) => key === nav.filter)?.[1];
+    $('#filter-note').hidden = !filtered;
+    $('#filter-note').textContent = filtered ? `只在「${filtered}」之間跳轉，再點一次取消` : '';
+    const inFrames = nav.filter
+      ? (totals.counts[nav.filter] || 0) - (totals.topCounts[nav.filter] || 0)
+      : totals.frameTotal;
+    $('#frame-note').hidden = !inFrames;
+    $('#frame-note').textContent = `另有 ${inFrames} 處在頁面內嵌框架（iframe）中，不列入跳轉`;
   }
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
@@ -173,9 +205,11 @@
     else if (area === 'session' && changes[tempKey]) temp = changes[tempKey].newValue || rules.emptyTemp();
     else return;
     render();
+    // 命中數變了，位置和總數也要跟著更新
+    ask({ type: 'navState' });
   });
 
-  render();
+  await ask({ type: 'navState' });
   $('#main').hidden = false;
   document.body.dataset.ready = '1';
 })();

@@ -1,10 +1,16 @@
 // 監聽設定變化，依網站決定生效的規則，交給掃描引擎。
 (function () {
   'use strict';
-  const { storage, rules, engine: engineModule } = globalThis.HL;
+  const { storage, rules, engine: engineModule, jump } = globalThis.HL;
 
   const REPORT_INTERVAL_MS = 500;
-  const engine = engineModule.createEngine({ onIdle: () => scheduleReport() });
+  const engine = engineModule.createEngine({
+    onIdle() {
+      jumper.refresh();
+      scheduleReport();
+    },
+  });
+  const jumper = jump.createJumper(engine, engine.highlighter);
   const store = storage.createStore(chrome.storage.local);
   const isTop = window === window.top;
   let signature = '';
@@ -70,6 +76,7 @@
     const next = JSON.stringify(specs);
     if (next !== signature) {
       signature = next;
+      jumper.rulesChanged(new Set(specs.map((spec) => spec.data.key)));
       engine.setRules(specs);
     }
     if (!specs.length) report();
@@ -82,6 +89,10 @@
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'getHost' && isTop) sendResponse(location.hostname);
+    // 跳轉只在主頁面進行
+    if (isTop && message.type === 'nav') sendResponse(jumper.go(message.direction));
+    if (isTop && message.type === 'navState') sendResponse(jumper.state());
+    if (isTop && message.type === 'filter') sendResponse(jumper.setFilter(message.key));
     if (message.type === 'temp') {
       temp = message.temp;
       tempVersion++;
