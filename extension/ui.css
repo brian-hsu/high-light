@@ -1,0 +1,17 @@
+:root { font: 14px/1.5 system-ui, "Noto Sans TC", sans-serif; color: #1f2328; background: #fff; }
+button, input, textarea { font: inherit; }
+button { padding: 3px 10px; border: 1px solid #c4c9d0; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+button:hover { background: #eef1f4; }
+button:disabled { opacity: 0.5; cursor: default; }
+input[type="text"], textarea { box-sizing: border-box; padding: 4px 8px; border: 1px solid #c4c9d0; border-radius: 6px; }
+textarea { width: 100%; resize: vertical; }
+[hidden] { display: none !important; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grow { flex: 1; }
+.error { color: #b42318; }
+.hint { color: #656d76; font-size: 12px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.25); }
+.swatch[aria-pressed="true"] { outline: 2px solid #1f2328; outline-offset: 1px; }
+.swatches input[type="color"] { width: 32px; height: 26px; padding: 0; border: none; background: none; }
+.dot { display: inline-block; width: 12px; height: 12px; flex: none; border-radius: 50%; border: 1px solid rgb(0 0 0 / 0.25); }

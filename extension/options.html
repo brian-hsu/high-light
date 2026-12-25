@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>關鍵字 Highlight 設定</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<aside>
+  <h1>關鍵字 Highlight</h1>
+  <ul id="groups" aria-label="群組清單"></ul>
+  <p class="hint">上面的群組優先。可拖曳排序，或選到群組後按 Alt+↑／Alt+↓。</p>
+  <button id="add-group" type="button">＋ 新增群組</button>
+  <button id="show-general" type="button">停用網站、匯入匯出、快捷鍵</button>
+</aside>
+
+<main>
+  <p id="status" role="alert" hidden></p>
+
+  <p id="empty" hidden>還沒有群組。按左下方的「新增群組」開始。</p>
+
+  <section id="editor" hidden>
+    <div class="row">
+      <label class="grow">群組名稱 <input id="group-name" type="text"></label>
+      <label><input id="group-enabled" type="checkbox"> 啟用</label>
+    </div>
+
+    <fieldset>
+      <legend>群組顏色</legend>
+      <div id="group-colors" class="swatches"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>比對選項</legend>
+      <div id="group-options" class="checks">
+        <label><input type="checkbox" data-option="caseSensitive"> 區分大小寫</label>
+        <label><input type="checkbox" data-option="wholeWord"> 全字匹配</label>
+        <label><input type="checkbox" data-option="wildcard"> 萬用字元（<code>?</code> 一個字、<code>*</code> 任意多字）</label>
+        <label><input type="checkbox" data-option="foldWidth"> 全形半形視為相同</label>
+        <label><input type="checkbox" data-option="foldChinese"> 繁簡視為相同</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>網站範圍</legend>
+      <div id="site-mode" class="checks">
+        <label><input type="radio" name="site-mode" value="all"> 全部網站</label>
+        <label><input type="radio" name="site-mode" value="include"> 只限清單內的網站</label>
+        <label><input type="radio" name="site-mode" value="exclude"> 排除清單內的網站</label>
+      </div>
+      <label id="sites-label">網站清單（每行一個網域，含子網域）<textarea id="group-sites" rows="4"></textarea></label>
+      <p id="sites-error" class="error" hidden></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>關鍵字</legend>
+      <textarea id="new-keywords" rows="3" placeholder="輸入關鍵字後按 Enter；可一次貼上多行（Shift+Enter 換行）" aria-label="新增關鍵字"></textarea>
+      <div class="row"><button id="add-keywords" type="button">新增</button><span id="keywords-error" class="error"></span></div>
+      <ul id="keywords"></ul>
+    </fieldset>
+  </section>
+
+  <section id="general" hidden>
+    <fieldset>
+      <legend>停用網站</legend>
+      <label>這些網站不做任何標記（每行一個網域，含子網域）<textarea id="disabled-sites" rows="5"></textarea></label>
+      <p id="disabled-error" class="error" hidden></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>匯入匯出</legend>
+      <p>匯出檔包含全部群組、停用網站清單和設定，不含臨時關鍵字。</p>
+      <div class="row">
+        <button id="export" type="button">匯出 JSON</button>
+        <button id="import" type="button">匯入…</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>快捷鍵</legend>
+      <ul id="shortcuts"></ul>
+      <p>要更改快捷鍵，請開啟 <code>chrome://extensions/shortcuts</code>。</p>
+      <button id="open-shortcuts" type="button">開啟快捷鍵設定</button>
+    </fieldset>
+  </section>
+</main>
+
+<dialog id="import-dialog">
+  <p id="import-summary"></p>
+  <p><strong>合併</strong>：加入為新群組，不覆蓋同名群組。<br>
+     <strong>全部取代</strong>：刪除目前的群組和停用網站清單。建議先匯出備份。</p>
+  <div class="row">
+    <button type="button" data-mode="merge">合併</button>
+    <button type="button" data-mode="replace">全部取代</button>
+    <button type="button" data-mode="backup">先匯出備份</button>
+    <button type="button" data-mode="cancel">取消</button>
+  </div>
+</dialog>
+
+<script src="lib/zh-table.js"></script>
+<script src="lib/matcher.js"></script>
+<script src="lib/colors.js"></script>
+<script src="lib/storage.js"></script>
+<script src="lib/ui.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

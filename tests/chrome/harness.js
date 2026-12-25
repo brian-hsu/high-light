@@ -95,6 +95,40 @@ class Session {
     fs.writeFileSync(path.join(OUT, name), Buffer.from(data, 'base64'));
   }
 
+  /** 用真正的滑鼠事件點擊元素 */
+  async click(selector) {
+    const point = await this.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect();
+      return r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`);
+    const base = { ...point, button: 'left', clickCount: 1 };
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...base });
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...base });
+  }
+
+  /** 按一個鍵；modifiers：Alt=1、Ctrl=2、Shift=8 */
+  async press(key, { code = key, keyCode = 0, modifiers = 0, text } = {}) {
+    const base = { key, code, modifiers, windowsVirtualKeyCode: keyCode };
+    await this.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', text, ...base });
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  }
+
+  /** 像使用者一樣輸入文字（取代選取範圍） */
+  type(text) {
+    return this.send('Input.insertText', { text });
+  }
+
+  /** 自動回應 confirm()，回傳出現過的訊息 */
+  autoDialog(accept = () => true) {
+    const messages = [];
+    this.browser.listeners.add(({ method, params, sessionId }) => {
+      if (method !== 'Page.javascriptDialogOpening' || sessionId !== this.sessionId) return;
+      messages.push(params.message);
+      this.send('Page.handleJavaScriptDialog', { accept: accept(params.message) }).catch(() => {});
+    });
+    return messages;
+  }
+
   /** 附加在此分頁下、位於其他程序的 iframe */
   frames() {
     return [...this.browser.sessions.values()].filter((s) => s.parent === this.sessionId);
