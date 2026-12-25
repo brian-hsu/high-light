@@ -1,8 +1,8 @@
 // 背景程式：協助各 iframe 與擴充頁面。
 'use strict';
-importScripts('lib/zh-table.js', 'lib/matcher.js', 'lib/colors.js', 'lib/storage.js', 'lib/counts.js', 'lib/rules.js');
+importScripts('lib/zh-table.js', 'lib/matcher.js', 'lib/colors.js', 'lib/storage.js', 'lib/counts.js', 'lib/rules.js', 'menus.js');
 
-const { counts, rules } = globalThis.HL;
+const { counts, rules, menus } = globalThis.HL;
 const countsKey = (tabId) => `counts:${tabId}`;
 
 /**
@@ -16,7 +16,8 @@ function updateTab(tabId, mutate) {
     await mutate(record.docs);
     await chrome.storage.session.set({ [key]: record });
     const text = counts.formatBadge(counts.aggregate(record.docs).total);
-    await chrome.action.setBadgeText({ tabId, text }).catch(() => {}); // 分頁可能已關閉
+    // 圖示正在顯示右鍵加入的結果時先不覆蓋，結束後會自己恢復
+    if (!menus.isFlashing(tabId)) await chrome.action.setBadgeText({ tabId, text }).catch(() => {}); // 分頁可能已關閉
     return record.docs;
   });
 }
@@ -35,7 +36,8 @@ function recount(tabId) {
   });
 }
 
-chrome.runtime.onInstalled.addListener(() => chrome.action.setBadgeBackgroundColor({ color: '#57606a' }));
+// 這項設定不會跨瀏覽器重啟保存，所以每次啟動都設
+chrome.action.setBadgeBackgroundColor({ color: '#57606a' });
 
 chrome.commands.onCommand.addListener((command, tab) => {
   const direction = { 'next-hit': 1, 'prev-hit': -1 }[command];

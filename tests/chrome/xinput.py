@@ -45,6 +45,23 @@ if action == 'key':
     for code in reversed(codes):
         xtst.XTestFakeKeyEvent(display, code, 0, 0)
         flush()
+elif action == 'type':
+    shift = x11.XKeysymToKeycode(display, x11.XStringToKeysym(b'Shift_L'))
+    names = {'/': 'slash', '-': 'minus', '.': 'period', '_': 'underscore', ' ': 'space'}
+    for char in sys.argv[2]:
+        keysym = x11.XStringToKeysym(names.get(char, char).encode())
+        if not keysym:
+            sys.exit(f'無法輸入字元：{char!r}')
+        code = x11.XKeysymToKeycode(display, keysym)
+        shifted = char.isupper() or char == '_'
+        if shifted:
+            xtst.XTestFakeKeyEvent(display, shift, 1, 0)
+        xtst.XTestFakeKeyEvent(display, code, 1, 0)
+        xtst.XTestFakeKeyEvent(display, code, 0, 0)
+        if shifted:
+            xtst.XTestFakeKeyEvent(display, shift, 0, 0)
+        x11.XFlush(display)
+        time.sleep(0.02)
 else:
     xtst.XTestFakeMotionEvent(display, -1, int(sys.argv[2]), int(sys.argv[3]), 0)
     flush()

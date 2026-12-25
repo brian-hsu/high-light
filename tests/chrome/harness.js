@@ -163,7 +163,10 @@ class Browser {
     });
     this.exited = new Promise((resolve) => child.on('exit', resolve));
     this.exited.then(() => {
-      for (const { reject } of this.pending.values()) reject(new Error(`Chrome 已結束\n${this.stderr}`));
+      for (const { reject, timer } of this.pending.values()) {
+        clearTimeout(timer);
+        reject(new Error(`Chrome 已結束\n${this.stderr}`));
+      }
       this.pending.clear();
     });
   }
@@ -286,7 +289,8 @@ class Browser {
   }
 }
 
-async function launch({ headless = true, userDataDir, env = {}, extraArgs = [] } = {}) {
+/** installed：設定檔裡已安裝過擴充時給 id，啟動後不再重新載入 */
+async function launch({ headless = true, userDataDir, env = {}, extraArgs = [], installed, load = true, cwd } = {}) {
   const ownsProfile = !userDataDir;
   const profile = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'hl-profile-'));
   const args = [
@@ -309,11 +313,12 @@ async function launch({ headless = true, userDataDir, env = {}, extraArgs = [] }
     'about:blank',
   ];
   const child = spawn('google-chrome', args, {
+    cwd,
     stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
     env: { ...process.env, LANGUAGE: 'zh_TW', ...env },
   });
   const browser = new Browser(child, profile, ownsProfile);
-  const { id } = await browser.send('Extensions.loadUnpacked', { path: EXTENSION });
+  const id = installed || load && (await browser.send('Extensions.loadUnpacked', { path: EXTENSION })).id;
   browser.extensionId = id;
   return browser;
 }
